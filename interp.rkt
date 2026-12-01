@@ -1456,12 +1456,10 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Interpreters for R6: type Any and inject/project
 
+;; The signed 64-bit integer with the same low 64 bits as n, which is what
+;; a register holds after an instruction such as salq.
 (define (crop-to-64bits n)
-  (let ([s (string->list (number->string n 2))])
-    (cond [(> (length s) 64)
-           (let ([s^ (list-tail s (- (length s) 64))])
-             (string->number (list->string s^) 2))]
-          [else n])))
+  (- (bitwise-and (+ n (expt 2 63)) (sub1 (expt 2 64))) (expt 2 63)))
 
 (define interp-R6-class-alt
   (class interp-R5-class
