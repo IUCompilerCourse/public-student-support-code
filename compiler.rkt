@@ -4,6 +4,7 @@
 (require "interp-Lint.rkt")
 (require "interp-Lvar.rkt")
 (require "interp-Cvar.rkt")
+(require "interp-Creg.rkt")
 (require "interp.rkt")
 (require "type-check-Lvar.rkt")
 (require "type-check-Cvar.rkt")
@@ -81,17 +82,15 @@
 (define (explicate-control p)
   (error "TODO: code goes here (explicate-control)"))
 
-;; select-instructions : Cvar -> x86var
-(define (select-instructions p)
-  (error "TODO: code goes here (select-instructions)"))
-
-;; assign-homes : x86var -> x86var
+;; assign-homes : Cvar -> Cvar
+;; Replaces each variable by its home, a stack location such as (Deref 'rbp -8).
 (define (assign-homes p)
   (error "TODO: code goes here (assign-homes)"))
 
-;; patch-instructions : x86var -> x86int
-(define (patch-instructions p)
-  (error "TODO: code goes here (patch-instructions)"))
+;; select-instructions : Cvar -> x86int
+;; Emits only legal instructions: e.g. at most one memory operand.
+(define (select-instructions p)
+  (error "TODO: code goes here (select-instructions)"))
 
 ;; prelude-and-conclusion : x86int -> x86int
 (define (prelude-and-conclusion p)
@@ -106,8 +105,7 @@
      ;; ("uniquify" ,uniquify ,interp_Lvar ,type-check-Lvar)
      ;; ("remove complex opera*" ,remove-complex-opera* ,interp_Lvar ,type-check-Lvar)
      ;; ("explicate control" ,explicate-control ,interp-Cvar ,type-check-Cvar)
-     ;; ("instruction selection" ,select-instructions ,interp-pseudo-x86-0)
-     ;; ("assign homes" ,assign-homes ,interp-x86-0)
-     ;; ("patch instructions" ,patch-instructions ,interp-x86-0)
+     ;; ("assign homes" ,assign-homes ,(interp-Creg interp-Cvar-class (current-arch)))
+     ;; ("instruction selection" ,select-instructions ,interp-x86-0)
      ;; ("prelude-and-conclusion" ,prelude-and-conclusion ,interp-x86-0)
      ))
