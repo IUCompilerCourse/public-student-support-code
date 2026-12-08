@@ -8,7 +8,7 @@
 (require "interp-Cvecof.rkt")
 (require "interp-Cfun.rkt")
 (require "interp-Clambda.rkt")
-(provide interp-Cany-proxy-closure)
+(provide interp-Cany-proxy-closure interp-Cany-proxy-closure-class)
 
 (define (interp-Cany-proxy-closure-mixin super-class)
   (class super-class
@@ -68,7 +68,7 @@
 
     ))
 
-(define Cany-proxy-closure-class
+(define interp-Cany-proxy-closure-class
   (interp-Cany-proxy-closure-mixin
    (interp-Clambda-mixin
     (interp-Cfun-mixin
@@ -80,4 +80,4 @@
           interp-Lany-proxy-closure-class)))))))))
 
 (define (interp-Cany-proxy-closure p)
-  (send (new Cany-proxy-closure-class) interp-program p))
+  (send (new interp-Cany-proxy-closure-class) interp-program p))

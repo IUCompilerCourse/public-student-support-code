@@ -3,7 +3,7 @@
 (require "interp-Lwhile.rkt")
 (require "interp-Cvar.rkt")
 (require "interp-Cif.rkt")
-(provide interp-Cwhile interp-Cwhile-mixin)
+(provide interp-Cwhile interp-Cwhile-mixin interp-Cwhile-class)
 
 (define (interp-Cwhile-mixin super-class)
   (class super-class
@@ -25,10 +25,10 @@
 
     ))
 
-(define Cwhile-class (interp-Cwhile-mixin
+(define interp-Cwhile-class (interp-Cwhile-mixin
                      (interp-Cif-mixin
                       (interp-Cvar-mixin
                        interp-Lwhile-class))))
 
 (define (interp-Cwhile p)
-  (send (new Cwhile-class) interp-program p))
+  (send (new interp-Cwhile-class) interp-program p))

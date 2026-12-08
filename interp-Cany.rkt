@@ -8,9 +8,9 @@
 (require "interp-Cvecof.rkt")
 (require "interp-Cfun.rkt")
 (require "interp-Clambda.rkt")
-(provide interp-Cany)
+(provide interp-Cany interp-Cany-class)
 
-(define Cany-class (interp-Clambda-mixin
+(define interp-Cany-class (interp-Clambda-mixin
                     (interp-Cfun-mixin
                      (interp-Cvecof-mixin
                       (interp-Cvec-mixin
@@ -20,4 +20,4 @@
                           interp-Lany-prime-class))))))))
 
 (define (interp-Cany p)
-  (send (new Cany-class) interp-program p))
+  (send (new interp-Cany-class) interp-program p))

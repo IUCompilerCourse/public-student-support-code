@@ -2,7 +2,7 @@
 (require "utilities.rkt")
 (require "interp-Lif.rkt")
 (require "interp-Cvar.rkt")
-(provide interp-Cif interp-Cif-mixin)
+(provide interp-Cif interp-Cif-mixin interp-Cif-class)
 
 (define (interp-Cif-mixin super-class)
   (class super-class
@@ -42,8 +42,9 @@
         ))
     ))
 
+(define interp-Cif-class (interp-Cif-mixin (interp-Cvar-mixin interp-Lif-class)))
+
 (define (interp-Cif p)
-  (define Cif-class (interp-Cif-mixin (interp-Cvar-mixin interp-Lif-class)))
-  (send (new Cif-class) interp-program p))
+  (send (new interp-Cif-class) interp-program p))
 
   
