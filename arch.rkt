@@ -15,7 +15,7 @@
 ;; allocatable). Such a register can interfere with variables, but no
 ;; variable is assigned to it.
 
-(provide (struct-out arch) x86 use-small-register-set!
+(provide (struct-out arch) x86 riscv use-small-register-set!
          arch-registers-for-alloc arch-caller-save-for-alloc
          arch-callee-save-for-alloc arch-register->color)
 
@@ -49,6 +49,24 @@
         '(rsi rdi rbx)
         ;; a sign-extended 32-bit immediate
         (lambda (n) (and (<= (- (expt 2 31)) n) (< n (expt 2 31))))))
+
+;; RV64 with the standard calling convention. Instruction selection and
+;; patching use t0, t1 and t2 as scratch registers. The return register
+;; a0 is also the first argument register, so a tail call jumps through
+;; t0. a0 comes first in the allocation order.
+(define riscv
+  (arch '(ra t0 t1 t2 t3 t4 t5 t6 a0 a1 a2 a3 a4 a5 a6 a7)
+        '(sp fp s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11)
+        '((t0 . -1) (sp . -2) (fp . -3) (t1 . -4) (s11 . -5) (t2 . -6))
+        '(a0 a1 a2 a3 a4 a5 a6 a7)
+        'a0
+        't0
+        'fp
+        's11
+        '(a0 a1 a2 a3 a4 a5 a6 a7 t3 t4 t5 t6 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10)
+        '(a0 a1 s1)
+        ;; a sign-extended 12-bit immediate
+        (lambda (n) (and (<= (- (expt 2 11)) n) (< n (expt 2 11))))))
 
 (define small-register-set #f)
 

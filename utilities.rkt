@@ -72,7 +72,7 @@ Changelog:
          registers align byte-reg->full-reg print-by-type strip-has-type
          make-lets dict-set-all dict-remove-all goto-label get-basic-blocks 
          symbol-append any-tag parse-program vector->set atm? fst
-         print-x86 print-x86-class
+         print-x86 print-x86-class print-riscv target-arch
          
          (contract-out [struct Prim ((op symbol?) (arg* exp-list?))])
          (contract-out [struct Var ((name symbol?))])
@@ -1854,6 +1854,59 @@ Changelog:
   (define printer (new print-x86-class))
   (send printer print-x86 x86-ast))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Printing RISC-V
+;;
+;; RISC-V (RV64) programs use the x86 program and instruction structs.
+;; An Instr's operands are in the order of RISC-V's assembly syntax,
+;; destination first (add a0, a1, 7), except in stores (sd a0, 8(t0)).
+;; A branch is an Instr whose last operand is the label (blt a0, a1, l).
+;; Callq, IndirectCallq, Jmp, IndirectJmp and Retq print as call, jalr,
+;; j, jr and ret. Labels have no '_' prefix: RISC-V programs are built
+;; for Linux.
+
+(define (print-riscv-arg a)
+  (match a
+    [(Reg r) (symbol->string r)]
+    [(Imm n) (number->string n)]
+    [(Deref r n) (format "~a(~a)" n r)]
+    [(Global name) (symbol->string name)]
+    [(? symbol?) (symbol->string a)]))
+
+(define (print-riscv-instr i)
+  (match i
+    [(Instr name args)
+     (format "\t~a\t~a\n" name (string-join (map print-riscv-arg args) ", "))]
+    [(Callq f n) (format "\tcall\t~a\n" f)]
+    [(IndirectCallq f n) (format "\tjalr\t~a\n" (print-riscv-arg f))]
+    [(Jmp label) (format "\tj\t~a\n" label)]
+    [(IndirectJmp target) (format "\tjr\t~a\n" (print-riscv-arg target))]
+    [(Retq) "\tret\n"]))
+
+(define (print-riscv p)
+  (match p
+    [(X86Program info blocks)
+     (string-append*
+      (for/list ([(label block) (in-dict blocks)])
+        (string-append (if (eq? label 'main) "\t.globl main\n" "")
+                       (format "\t.align 2\n~a:\n" label)
+                       (string-append* (map print-riscv-instr (Block-instr* block)))
+                       "\n")))]))
+
+;; The architecture that the compiler generates code for: 'x86 (the
+;; default) or 'riscv. A compiler for RISC-V says so in compiler.rkt:
+;;
+;;   (target-arch 'riscv)
+;;
+;; compile-file then prints RISC-V, and compiler-tests links the
+;; program with runtime.c by clang and runs it with qemu.
+(define target-arch
+  (make-parameter 'x86
+                  (lambda (a)
+                    (unless (memq a '(x86 riscv))
+                      (error 'target-arch "expected 'x86 or 'riscv, not ~a" a))
+                    a)))
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -2182,7 +2235,10 @@ Changelog:
                      #t]
                     [else
                      #;(error "compiler did not produce x86 output")
-                     (define x86-str (print-x86 x86))
+                     (define x86-str
+                       (match (target-arch)
+                         ['x86 (print-x86 x86)]
+                         ['riscv (print-riscv x86)]))
                      (write-string x86-str out-file)
                      (newline out-file)
                      (flush-output out-file)
@@ -2315,6 +2371,25 @@ Changelog:
         (set-rlimit-cur! r 1024)
         (setrlimit RLIMIT_NOFILE r)))))
 
+;; The command (a format string: ~a for the .s file, then ~a for the
+;; executable) that links a program with the runtime, and what precedes
+;; the executable in the command that runs it. A RISC-V program is
+;; built by clang, with runtime.c, and runs under qemu.
+(define (link-command arch)
+  (match arch
+    ['x86 (string-append (if (equal? (system-type 'os) 'macosx)
+                             (if (equal? (system-type 'arch) 'aarch64)
+                                 "gcc -g -std=c99 -arch x86_64"
+                                 "gcc -g -std=c99")
+                             "gcc -g -std=c99 -z noexecstack")
+                         " runtime.o ~a -o ~a")]
+    ['riscv "clang --target=riscv64-linux-gnu -static runtime.c ~a -o ~a"]))
+
+(define (run-prefix arch)
+  (match arch
+    ['x86 ""]
+    ['riscv "qemu-riscv64 "]))
+
 (define (compiler-tests-suite name typechecker passes test-family test-nums)
   (lower-open-file-limit!)
   (let ([compiler (compile-file typechecker passes)])
@@ -2330,12 +2405,8 @@ Changelog:
               (test-case "typecheck" (check-false typechecks "Expected expression to fail typechecking"))
 	      (if (not typechecks) (fail "Expected expression to typecheck")
 		  (test-case "code generation"
-		     (let ([gcc-cmd (if (equal? (system-type 'os) 'macosx)
-                                        (if (equal? (system-type 'arch) 'aarch64)
-                                            "gcc -g -std=c99 -arch x86_64"
-                                            "gcc -g -std=c99")
-                                        "gcc -g -std=c99 -z noexecstack")])
-		       (let ([gcc-output (system (format "~a runtime.o ./tests/~a.s -o ./tests/~a.out" gcc-cmd test-name test-name))])
+		     (let ([link-cmd (link-command (target-arch))])
+		       (let ([gcc-output (system (format link-cmd (format "./tests/~a.s" test-name) (format "./tests/~a.out" test-name)))])
 			 (if (not gcc-output) (fail "Failed during assembly")
 			     (let ([input (if (file-exists? (format "./tests/~a.in" test-name))
 					      (format " < ./tests/~a.in" test-name)
@@ -2346,7 +2417,7 @@ Changelog:
 						 (lambda (f) (read-line f)))
 					       "42")]
 				   [error-expected (file-exists? (format "./tests/~a.err" test-name))])
-			       (let* ([command (format "./tests/~a.out ~a" test-name input)]
+			       (let* ([command (format "~a./tests/~a.out ~a" (run-prefix (target-arch)) test-name input)]
 				      [result (get-value-or-fail command output)])
 				 (check-not-false gcc-output "Unable to run program, gcc reported assembly failure")
 				 (check-not-equal? (cadr result) 'timed-out (format "x86 execution timed out after ~a seconds" (caddr result)))

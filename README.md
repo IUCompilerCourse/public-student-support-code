@@ -69,6 +69,25 @@ an executable program, you can then do
 ```
 which will produce the executable program named a.out.
 
+### RISC-V
+
+A compiler may target RISC-V (RV64) instead of x86. It says so once,
+in `compiler.rkt`:
+```
+(target-arch 'riscv)
+```
+Then `compile-file` prints RISC-V assembly (`print-riscv`), and
+`compiler-tests` links each program with `runtime.c` by clang and runs
+it with qemu:
+```
+  clang --target=riscv64-linux-gnu -static runtime.c foo.s -o foo.out
+  qemu-riscv64 ./foo.out
+```
+On Ubuntu, these need the packages `clang`, `qemu-user`,
+`libc6-dev-riscv64-cross`, `libgcc-13-dev-riscv64-cross` and
+`binutils-riscv64-linux-gnu`. The register tables of RISC-V are the
+value `riscv` in `arch.rkt`.
+
 There is an example "compiler" in the file `compiler.rkt`.  That
 file defines two passes that translate R_0 programs to R_0 programs
 and tests them using the `interp-tests` function from `utilities.rkt`. It
