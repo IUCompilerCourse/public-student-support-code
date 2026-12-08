@@ -2365,7 +2365,8 @@ Changelog:
 ;; The command (a format string: ~a for the .s file, then ~a for the
 ;; executable) that links a program with the runtime, and what precedes
 ;; the executable in the command that runs it. A RISC-V program is
-;; built by clang, with runtime.c, and runs under qemu.
+;; linked by clang, with runtime-riscv.o (make runtime-riscv.o), and
+;; runs under qemu.
 (define (link-command arch)
   (match arch
     ['x86 (string-append (if (equal? (system-type 'os) 'macosx)
@@ -2374,7 +2375,7 @@ Changelog:
                                  "gcc -g -std=c99")
                              "gcc -g -std=c99 -z noexecstack")
                          " runtime.o ~a -o ~a")]
-    ['riscv "clang --target=riscv64-linux-gnu -static runtime.c ~a -o ~a"]))
+    ['riscv "clang --target=riscv64-linux-gnu -static runtime-riscv.o ~a -o ~a"]))
 
 (define (run-prefix arch)
   (match arch

@@ -77,10 +77,10 @@ in `compiler.rkt`:
 (target-arch 'riscv)
 ```
 Then `compile-file` prints RISC-V assembly (`print-riscv`), and
-`compiler-tests` links each program with `runtime.c` by clang and runs
-it with qemu:
+`compiler-tests` links each program by clang with `runtime-riscv.o`,
+which `make runtime-riscv.o` compiles once, and runs it with qemu:
 ```
-  clang --target=riscv64-linux-gnu -static runtime.c foo.s -o foo.out
+  clang --target=riscv64-linux-gnu -static runtime-riscv.o foo.s -o foo.out
   qemu-riscv64 ./foo.out
 ```
 On Ubuntu, these need the packages `clang`, `qemu-user`,
