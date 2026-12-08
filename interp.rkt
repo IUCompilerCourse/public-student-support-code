@@ -86,7 +86,7 @@
     ((send (new interp-R3-class) interp-pseudo-x86 '()) p)))
 
 ;; The interp-x86-2 interpreter takes a program of the form
-;; (X86Program info blocks)
+;; (AsmProgram info blocks)
 ;; Also, the info field must be an association list
 ;; with a key 'num-root-spills whose values is 
 ;; the number of spills to the root stack.
@@ -278,7 +278,7 @@
           (copious "R1/interp-x86-instr" (car ast)))
         (match ast
 	   ['() env]
-	   [(cons (Callq 'read_int _) ss)
+	   [(cons (DirectCall 'read_int _) ss)
             (let ([v (read)])
               (copious "read " v)
               ((interp-x86-instr (cons (cons 'rax v) env)) ss))]
@@ -292,7 +292,7 @@
             env]
            [(cons (Jmp label) ss)
             ((interp-x86-block env) (goto-label label))]
-	   [(X86Program info ss)
+	   [(AsmProgram info ss)
 	    (let ([env ((interp-x86-instr '()) ss)])
               (lookup 'rax env))]
 	   [(cons (Instr binary-op (list s d)) ss)
@@ -330,7 +330,7 @@
         (when (pair? ast)
           (copious "R1/interp-x86" (car ast)))
         (match ast
-          [(X86Program info blocks)
+          [(AsmProgram info blocks)
            (parameterize ([get-basic-blocks blocks])
              (define start-block (dict-ref blocks 'start))
              (define result-env ((interp-x86-block '()) start-block))
@@ -916,17 +916,17 @@
         (when (pair? ast)
           (copious "R3/interp-x86-instr" (car ast)))
 	(match ast
-          #;[(cons (Callq 'malloc) ss)
+          #;[(cons (DirectCall 'malloc) ss)
            (define num-bytes ((interp-x86-exp env) (Reg 'rdi)))
            ((interp-x86-instr
              `((rax . ,(allocate-page! 'malloc num-bytes)) . ,env))
 	    ss)]
-          #;[(cons (Callq 'alloc) ss)
+          #;[(cons (DirectCall 'alloc) ss)
            (define num-bytes ((interp-x86-exp env) (Reg 'rdi)))
            ((interp-x86-instr
              `((rax . ,(allocate-page! 'alloc num-bytes)) . ,env))
 	    ss)]
-          [(cons (Callq 'collect _) ss)
+          [(cons (DirectCall 'collect _) ss)
            (define rootstack ((interp-x86-exp env) (Reg 'rdi)))
            (define bytes-requested ((interp-x86-exp env) (Reg 'rsi)))
            ((collect!) rootstack bytes-requested)
@@ -955,7 +955,7 @@
       (lambda (ast)
         (copious "R3/interp-pseudo-x86" ast)
 	(match ast
-	  [(X86Program info blocks)
+	  [(AsmProgram info blocks)
            ;(define ty (dict-ref info 'type))
 	    ((initialize!) runtime-config:rootstack-size
 	     runtime-config:heap-size)
@@ -970,7 +970,7 @@
       (lambda (ast)
         (copious "R3/interp-x86" ast)
 	(match ast
-	  [(X86Program info blocks)
+	  [(AsmProgram info blocks)
            ;;#:when (dict-has-key? info 'num-spills)
            (define root-spills (dict-ref info 'num-root-spills))
            (define variable-size 8) ;; ugh -Jeremy
@@ -1246,7 +1246,7 @@
 	 ;; copy argument registers over to new-env
 	 (define passing-regs
 	   (filter (lambda (p) p)
-		   (for/list ([r (vector-take arg-registers n)])
+		   (for/list ([r (take (arch-arg-registers x86) n)])
                      (let ([v (lookup r env #f)])
                        (if v (cons r v) #f)))))
          (debug "interp-x86 call-function" passing-regs)
@@ -1316,7 +1316,7 @@
            (define value   ((interp-x86-exp env) s))
            (define new-env ((interp-x86-store env) d value))
            ((interp-x86-instr new-env) ss)]
-          [(cons (IndirectCallq f _) ss)
+          [(cons (IndirectCall f _) ss)
            (debug "indirect callq" ast)
            (define f-val ((interp-x86-exp env) f))
            (call-function f-val ss env)]
@@ -1324,10 +1324,10 @@
            (debug "tail jmp" ast)
            (define f-val ((interp-x86-exp env) f))
            (call-function f-val '() env)]
-          [(cons (Callq f _) ss) 
+          [(cons (DirectCall f _) ss) 
            #:when (not (set-member? (builtin-funs) f))
            (call-function (lookup f env) ss env)]
-          [(cons (Callq 'exit _) ss)
+          [(cons (DirectCall 'exit _) ss)
            (error 'interp-x86 "exiting")]
           [else
            ((super interp-x86-instr env) ast)]
@@ -1344,7 +1344,7 @@
       (lambda (ast)
         (copious "R4/interp-pseudo-x86" ast)
 	(match ast
-          [(X86ProgramDefs info ds)
+          [(AsmProgramDefs info ds)
            ((initialize!) runtime-config:rootstack-size
                           runtime-config:heap-size)
            (set! root-stack-pointer (unbox rootstack_begin))
@@ -1363,7 +1363,7 @@
       (lambda (ast)
         (verbose "R4/interp-x86" ast)
 	(match ast
-          [(X86ProgramDefs info ds)
+          [(AsmProgramDefs info ds)
            ((initialize!) runtime-config:rootstack-size
                           runtime-config:heap-size)
            (set! root-stack-pointer (unbox rootstack_begin))
@@ -1796,16 +1796,16 @@
         (when (pair? ast)
           (copious "gradual/interp-x86-instr" (car ast)))
 	(match ast
-          [(cons (Callq 'proxy_vector_length _) ss)
+          [(cons (DirectCall 'proxy_vector_length _) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define v (proxy-vector-length vec))
            ((interp-x86-instr (cons (cons 'rax v) env)) ss)]
-          [(cons (Callq 'proxy_vector_ref _) ss)
+          [(cons (DirectCall 'proxy_vector_ref _) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define i ((interp-x86-exp env) (Reg 'rsi)))
            (define v (proxy-vector-ref vec i))
            ((interp-x86-instr (cons (cons 'rax v) env)) ss)]
-          [(cons (Callq 'proxy_vector_set _) ss)
+          [(cons (DirectCall 'proxy_vector_set _) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define i ((interp-x86-exp env) (Reg 'rsi)))
            (define arg ((interp-x86-exp env) (Reg 'rdx)))
@@ -1848,11 +1848,11 @@
         (when (pair? ast)
           (copious "interp-x86-python/interp-x86-instr" (car ast)))
         (match ast
-          [(cons (Callq 'read_int _) ss)
+          [(cons (DirectCall 'read_int _) ss)
            (let ([v (min max-int64 (max min-int64 (read)))])
              (copious "read " v)
              ((interp-x86-instr (cons (cons 'rax v) env)) ss))]
-          [(cons (Callq 'print_int _) ss)
+          [(cons (DirectCall 'print_int _) ss)
            (printf "~a" (lookup 'rdi env))
            ((interp-x86-instr env) ss)]
           [else ((super interp-x86-instr env) ast)])))
@@ -1864,8 +1864,8 @@
 (define choose-base-interp-class
   (λ (program)
     (match program
-      [(X86Program info body) interp-R3-class]
-      [(X86ProgramDefs info blocks) interp-gradual-class]
+      [(AsmProgram info body) interp-R3-class]
+      [(AsmProgramDefs info blocks) interp-gradual-class]
       [else (error "choose-base-interp no match in for" program)])))
 
 (define interp-pseudo-x86-python
@@ -1874,7 +1874,7 @@
            interp-pseudo-x86 '()) p)))
 
 ;; The interp-x86-python interpreter takes a program of the form
-;; (X86Program info blocks)
+;; (AsmProgram info blocks)
 ;; Also, the info field must be an association list
 ;; with a key 'num-root-spills whose values is
 ;; the number of spills to the root stack.

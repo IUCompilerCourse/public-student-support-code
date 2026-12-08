@@ -57,7 +57,7 @@ Changelog:
 
 (provide debug-level AST-output-syntax at-debug-level? debug verbose copious
          map2 map3 b2i i2b
-         racket-id->c-id 
+         racket-id->c-id gensym
          hash-union set-union*
          fix while 
          label-name lookup extend-env make-dispatcher assert
@@ -65,14 +65,11 @@ Changelog:
          read-fixnum read-program 
 	 compile compile-file check-passes-suite interp-tests compiler-tests
          compiler-tests-gui compiler-tests-suite
-         use-minimal-set-of-registers!
-	 general-registers num-registers-for-alloc registers-for-alloc
-         caller-save callee-save caller-save-for-alloc callee-save-for-alloc
-	 arg-registers rootstack-reg register->color color->register
-         registers align byte-reg->full-reg print-by-type strip-has-type
+         (all-from-out "arch.rkt")
+         align byte-reg->full-reg print-by-type strip-has-type
          make-lets dict-set-all dict-remove-all goto-label get-basic-blocks 
-         symbol-append any-tag parse-program vector->set atm? fst
-         print-x86 print-x86-class
+         symbol-append any-tag parse-program atm? fst
+         print-x86 print-x86-class print-riscv print-arm arm-apple-flavor
          
          (contract-out [struct Prim ((op symbol?) (arg* exp-list?))])
          (contract-out [struct Var ((name symbol?))])
@@ -82,8 +79,8 @@ Changelog:
          (struct-out ProgramDefsExp)
          (struct-out ProgramDefs)
          (struct-out CProgram)
-         (struct-out X86Program)
-         (struct-out X86ProgramDefs)
+         (struct-out AsmProgram)
+         (struct-out AsmProgramDefs)
          (contract-out [struct WhileLoop ((cnd exp?) (body exp?))])
          (contract-out [struct SetBang ((var symbol?) (rhs exp?))])
          (contract-out [struct GetBang ((var symbol?))])
@@ -134,8 +131,8 @@ Changelog:
          (contract-out [struct Reg ((name symbol?))])
          (contract-out [struct Deref ((reg symbol?) (offset fixnum?))])
          (contract-out [struct Instr ((name symbol?) (arg* arg-list?))])
-         (contract-out [struct Callq ((target symbol?) (arity fixnum?))])
-         (contract-out [struct IndirectCallq ((target arg?) (arity fixnum?))])
+         (contract-out [struct DirectCall ((target symbol?) (arity fixnum?))])
+         (contract-out [struct IndirectCall ((target arg?) (arity fixnum?))])
          (contract-out [struct IndirectJmp ((target arg?))])
          (struct-out Retq)
          (contract-out [struct Jmp ((target symbol?))])
@@ -145,6 +142,10 @@ Changelog:
          (struct-out Global)
 
          (contract-out [struct JmpIf ((cnd symbol?) (target symbol?))])
+         (contract-out [struct Branch ((cc symbol?) (left arg?) (right arg?)
+                                       (label symbol?))])
+         (contract-out [struct PreIndex ((reg symbol?) (offset fixnum?))])
+         (contract-out [struct PostIndex ((reg symbol?) (offset fixnum?))])
          (contract-out [struct ByteReg ((name symbol?))])
          
          (struct-out Tagged)
@@ -540,19 +541,19 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct X86ProgramDefs (info def*) #:transparent #:property prop:custom-print-quotable 'never
+(struct AsmProgramDefs (info def*) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'X86ProgramDefs)
-                 (lambda (obj) (list (X86ProgramDefs-info obj)
-                                     (X86ProgramDefs-def* obj)
+                 (lambda (obj) 'AsmProgramDefs)
+                 (lambda (obj) (list (AsmProgramDefs-info obj)
+                                     (AsmProgramDefs-def* obj)
                                      )))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(X86ProgramDefs info def*)
+                    [(AsmProgramDefs info def*)
                      (write-string "functions:" port)
                      (newline port)
                      (for ([def def*])
@@ -591,20 +592,20 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct X86Program (info blocks)
+(struct AsmProgram (info blocks)
   #:transparent
   #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'X86Program)
-                 (lambda (obj) (list (X86Program-info obj)
-                                     (X86Program-blocks obj))))])
+                 (lambda (obj) 'AsmProgram)
+                 (lambda (obj) (list (AsmProgram-info obj)
+                                     (AsmProgram-blocks obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(X86Program info blocks)
+                    [(AsmProgram info blocks)
                      (write-string "program:" port)
                      (newline port)
                      (print-info info port mode)
@@ -1334,17 +1335,17 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct Callq (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct DirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'Callq)
-                 (lambda (obj) (list (Callq-target obj) (Callq-arity obj))))])
+                 (lambda (obj) 'DirectCall)
+                 (lambda (obj) (list (DirectCall-target obj) (DirectCall-arity obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(Callq label arity)
+                    [(DirectCall label arity)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1371,18 +1372,18 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct IndirectCallq (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct IndirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'IndirectCallq)
-                 (lambda (obj) (list (IndirectCallq-target obj)
-                                     (IndirectCallq-arity obj))))])
+                 (lambda (obj) 'IndirectCall)
+                 (lambda (obj) (list (IndirectCall-target obj)
+                                     (IndirectCall-arity obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(IndirectCallq target arity)
+                    [(IndirectCall target arity)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1501,6 +1502,20 @@ Changelog:
                 (csp ast port mode)]
                ))))])
   
+
+;; RISC-V's compare and branch: if left cc right then jump to label,
+;; where cc is eq, ne, lt, ge or ltu (beq, bne, blt, bge, bltu).
+(struct Branch (cc left right label) #:transparent
+  #:property prop:custom-print-quotable 'never)
+
+;; ARM's pre-indexed and post-indexed memory operands: [sp, #-16]! is
+;; at sp - 16 and then sets sp to it; [sp], #16 is at sp and then adds
+;; 16 to sp.
+(struct PreIndex (reg offset) #:transparent
+  #:property prop:custom-print-quotable 'never)
+(struct PostIndex (reg offset) #:transparent
+  #:property prop:custom-print-quotable 'never)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Value struct definitions
 
@@ -1665,6 +1680,8 @@ Changelog:
     [(Var x) #t]
     [(Reg r) #t]
     [(Deref r n) #t]
+    [(PreIndex r n) #t]
+    [(PostIndex r n) #t]
     [(ByteReg r) #t]
     [(? symbol?) #t] ;; for condition code in set instruction
     [(Global name) #t]
@@ -1679,13 +1696,14 @@ Changelog:
 (define (instr? ins)
   (match ins
     [(Instr name arg*) #t]
-    [(Callq label n) #t]
+    [(DirectCall label n) #t]
     [(Retq) #t]
-    [(IndirectCallq a n) #t]
+    [(IndirectCall a n) #t]
     [(Jmp label) #t]
     [(IndirectJmp target) #t]
     [(TailJmp a n) #t]
     [(JmpIf c t) #t]
+    [(Branch cc l r t) #t]
     [else #f]
     ))
 
@@ -1801,9 +1819,9 @@ Changelog:
     (define/public (print-x86-instr e)
       (verbose "print-x86-instr" e)
       (match e
-        [(Callq f n)
+        [(DirectCall f n)
          (format "\tcallq\t~a\n" (label-name (symbol->string f)))]
-        [(IndirectCallq f n)
+        [(IndirectCall f n)
          (format "\tcallq\t*~a\n" (print-x86-imm f))]
         [(Jmp label) (format "\tjmp ~a\n" (label-name label))]
         [(IndirectJmp target) (format "\tjmp *~a\n" (print-x86-imm target))]
@@ -1829,7 +1847,7 @@ Changelog:
 
     (define/public (print-x86 e)
       (match e
-        [(X86Program info blocks)
+        [(AsmProgram info blocks)
          (string-append
           (string-append*
            (for/list ([(label block) (in-dict blocks)])
@@ -1853,6 +1871,99 @@ Changelog:
 (define (print-x86 x86-ast)
   (define printer (new print-x86-class))
   (send printer print-x86 x86-ast))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Printing RISC-V
+;;
+;; An Instr's operands are in the order of RISC-V's assembly syntax,
+;; destination first (add a0, a1, 7), except in stores (sd a0, 8(t0)).
+;; DirectCall, IndirectCall, Jmp, IndirectJmp and Retq print as call,
+;; jalr, j, jr and ret, and (Branch 'lt a b l) as blt a, b, l. Labels have
+;; no '_' prefix: RISC-V programs are built for Linux.
+
+(define (print-riscv-arg a)
+  (match a
+    [(Reg r) (symbol->string r)]
+    [(Imm n) (number->string n)]
+    [(Deref r n) (format "~a(~a)" n r)]
+    [(Global name) (symbol->string name)]))
+
+(define (print-riscv-instr i)
+  (match i
+    [(Instr name args)
+     (format "\t~a\t~a\n" name (string-join (map print-riscv-arg args) ", "))]
+    [(Branch cc a b label)
+     (format "\tb~a\t~a, ~a, ~a\n" cc (print-riscv-arg a) (print-riscv-arg b) label)]
+    [(DirectCall f n) (format "\tcall\t~a\n" f)]
+    [(IndirectCall f n) (format "\tjalr\t~a\n" (print-riscv-arg f))]
+    [(Jmp label) (format "\tj\t~a\n" label)]
+    [(IndirectJmp target) (format "\tjr\t~a\n" (print-riscv-arg target))]
+    [(Retq) "\tret\n"]))
+
+(define (print-riscv p)
+  (match p
+    [(AsmProgram info blocks)
+     (string-append*
+      (for/list ([(label block) (in-dict blocks)])
+        (string-append (if (eq? label 'main) "\t.globl main\n" "")
+                       (format "\t.align 2\n~a:\n" label)
+                       (string-append* (map print-riscv-instr (Block-instr* block)))
+                       "\n")))]))
+
+;; Whether print-arm prints Apple's flavor of ARM assembly (for macOS)
+;; instead of the Linux flavor. The flavors differ in symbols, which get
+;; a _ prefix on Apple, and in the address of a global. A load or store
+;; of a global goes through x16, which is reserved for this:
+;;
+;;   ldr x0, free_ptr   prints as   adrp x16, free_ptr               (Linux)
+;;                                  ldr x0, [x16, :lo12:free_ptr]
+;;                              or  adrp x16, _free_ptr@PAGE         (Apple)
+;;                                  ldr x0, [x16, _free_ptr@PAGEOFF]
+(define arm-apple-flavor (make-parameter (eq? (system-type 'os) 'macosx)))
+
+(define (arm-symbol name)
+  (if (arm-apple-flavor) (format "_~a" name) (symbol->string name)))
+
+(define (print-arm-arg a)
+  (match a
+    [(Reg r) (symbol->string r)]
+    [(Imm n) (format "#~a" n)]
+    [(Deref r 0) (format "[~a]" r)]
+    [(Deref r n) (format "[~a, #~a]" r n)]
+    [(PreIndex r n) (format "[~a, #~a]!" r n)]
+    [(PostIndex r n) (format "[~a], #~a" r n)]
+    [(Global name) (arm-symbol name)] ; a function's address: adr x0, f
+    [(? symbol?) (symbol->string a)])) ; a condition: cset x0, eq
+
+(define (print-arm-instr i)
+  (match i
+    [(Instr (and op (or 'ldr 'str)) (list r (Global name)))
+     (define-values (page offset)
+       (if (arm-apple-flavor)
+           (values (format "~a@PAGE" (arm-symbol name)) (format "~a@PAGEOFF" (arm-symbol name)))
+           (values name (format ":lo12:~a" name))))
+     (format "\tadrp\tx16, ~a\n\t~a\t~a, [x16, ~a]\n" page op (print-arm-arg r) offset)]
+    ;; a 16-bit immediate, shifted left
+    [(Instr (and op (or 'movz 'movk 'movn)) (list r n (Imm s)))
+     (format "\t~a\t~a, ~a, lsl #~a\n" op (print-arm-arg r) (print-arm-arg n) s)]
+    [(Instr name args)
+     (format "\t~a\t~a\n" name (string-join (map print-arm-arg args) ", "))]
+    [(DirectCall f n) (format "\tbl\t~a\n" (arm-symbol f))]
+    [(IndirectCall f n) (format "\tblr\t~a\n" (print-arm-arg f))]
+    [(Jmp label) (format "\tb\t~a\n" (arm-symbol label))]
+    [(JmpIf cc label) (format "\tb.~a\t~a\n" cc (arm-symbol label))]
+    [(IndirectJmp target) (format "\tbr\t~a\n" (print-arm-arg target))]
+    [(Retq) "\tret\n"]))
+
+(define (print-arm p)
+  (match p
+    [(AsmProgram info blocks)
+     (string-append*
+      (for/list ([(label block) (in-dict blocks)])
+        (string-append (if (eq? label 'main) (format "\t.globl ~a\n" (arm-symbol 'main)) "")
+                       (format "\t.align 2\n~a:\n" (arm-symbol label))
+                       (string-append* (map print-arm-instr (Block-instr* block)))
+                       "\n")))]))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1929,7 +2040,7 @@ Changelog:
 ;; The association list may be constructed of either
 ;; immutable or mutable pairs.
 ;;
-(define no-default (gensym))
+(define no-default (string->uninterned-symbol "no-default"))
 
 (define fst
   (lambda (p)
@@ -2045,7 +2156,8 @@ Changelog:
 (define ((check-passes-suite name typechecker passes initial-interp) test-name)
   (test-suite
    test-name
-   (let* ([input-file-name (format "./tests/~a.in" test-name)]
+   (let* ([_ (reset-gensym!)]
+          [input-file-name (format "./tests/~a.in" test-name)]
           [result-file-name (format "./tests/~a.res" test-name)]
           [program-name (format "./tests/~a.rkt" test-name)]
           [sexp (read-program program-name)]
@@ -2144,6 +2256,7 @@ Changelog:
     (define file-base (string-trim prog-file-name ".rkt"))
     (define out-file-name (string-append file-base ".s"))
     (trace "testing" prog-file-name)
+    (reset-gensym!)
     (call-with-output-file
       out-file-name
       #:exists 'replace
@@ -2182,7 +2295,11 @@ Changelog:
                      #t]
                     [else
                      #;(error "compiler did not produce x86 output")
-                     (define x86-str (print-x86 x86))
+                     (define x86-str
+                       (match (target-arch)
+                         ['x86 (print-x86 x86)]
+                         ['riscv (print-riscv x86)]
+                         ['arm (print-arm x86)]))
                      (write-string x86-str out-file)
                      (newline out-file)
                      (flush-output out-file)
@@ -2315,6 +2432,34 @@ Changelog:
         (set-rlimit-cur! r 1024)
         (setrlimit RLIMIT_NOFILE r)))))
 
+;; The command (a format string: ~a for the .s file, then ~a for the
+;; executable) that links a program with the runtime, and what precedes
+;; the executable in the command that runs it. A RISC-V program is
+;; linked by clang, with runtime-riscv.o (make runtime-riscv.o), and
+;; runs under qemu. So is an ARM program (with runtime-arm.o), except on
+;; an Apple-silicon Mac, where it is linked by gcc and runs natively.
+(define (link-command arch)
+  (match arch
+    ['x86 (string-append (if (equal? (system-type 'os) 'macosx)
+                             (if (equal? (system-type 'arch) 'aarch64)
+                                 "gcc -g -std=c99 -arch x86_64"
+                                 "gcc -g -std=c99")
+                             "gcc -g -std=c99 -z noexecstack")
+                         " runtime.o ~a -o ~a")]
+    ['riscv "clang --target=riscv64-linux-gnu -static runtime-riscv.o ~a -o ~a"]
+    ['arm (if (apple-silicon?)
+              "gcc -g runtime-arm.o ~a -o ~a"
+              "clang --target=aarch64-linux-gnu -static runtime-arm.o ~a -o ~a")]))
+
+(define (apple-silicon?)
+  (and (eq? (system-type 'os) 'macosx) (eq? (system-type 'arch) 'aarch64)))
+
+(define (run-prefix arch)
+  (match arch
+    ['x86 ""]
+    ['riscv "qemu-riscv64 "]
+    ['arm (if (apple-silicon?) "" "qemu-aarch64 ")]))
+
 (define (compiler-tests-suite name typechecker passes test-family test-nums)
   (lower-open-file-limit!)
   (let ([compiler (compile-file typechecker passes)])
@@ -2330,12 +2475,8 @@ Changelog:
               (test-case "typecheck" (check-false typechecks "Expected expression to fail typechecking"))
 	      (if (not typechecks) (fail "Expected expression to typecheck")
 		  (test-case "code generation"
-		     (let ([gcc-cmd (if (equal? (system-type 'os) 'macosx)
-                                        (if (equal? (system-type 'arch) 'aarch64)
-                                            "gcc -g -std=c99 -arch x86_64"
-                                            "gcc -g -std=c99")
-                                        "gcc -g -std=c99 -z noexecstack")])
-		       (let ([gcc-output (system (format "~a runtime.o ./tests/~a.s -o ./tests/~a.out" gcc-cmd test-name test-name))])
+		     (let ([link-cmd (link-command (target-arch))])
+		       (let ([gcc-output (system (format link-cmd (format "./tests/~a.s" test-name) (format "./tests/~a.out" test-name)))])
 			 (if (not gcc-output) (fail "Failed during assembly")
 			     (let ([input (if (file-exists? (format "./tests/~a.in" test-name))
 					      (format " < ./tests/~a.in" test-name)
@@ -2346,7 +2487,7 @@ Changelog:
 						 (lambda (f) (read-line f)))
 					       "42")]
 				   [error-expected (file-exists? (format "./tests/~a.err" test-name))])
-			       (let* ([command (format "./tests/~a.out ~a" test-name input)]
+			       (let* ([command (format "~a./tests/~a.out ~a" (run-prefix (target-arch)) test-name input)]
 				      [result (get-value-or-fail command output)])
 				 (check-not-false gcc-output "Unable to run program, gcc reported assembly failure")
 				 (check-not-equal? (cadr result) 'timed-out (format "x86 execution timed out after ~a seconds" (caddr result)))
@@ -2406,6 +2547,27 @@ Changelog:
 	(void))))
 
 ;; (case-> (symbol . -> . symbol) (string . -> . string))
+;; gensym returns a fresh interned symbol, base.n, where n counts the
+;; symbols that it has created since the test harness last reset it
+;; (before each test, and in compile-file). It replaces Racket's gensym,
+;; whose uninterned symbols get hash codes from a global counter: with
+;; them, the order of the hash tables of variables, and so the choices
+;; of the register allocator, depended on how many hash codes the
+;; process had handed out before, so on which modules were loaded and
+;; which tests ran first. Now a program's code depends only on the
+;; compiler and the program. A gensym'd name cannot be a name that the
+;; compiler does not create with gensym: uniquify renames every variable
+;; and function (except main) of the program, with gensym, and the names
+;; of the runtime (main, initialize, free_ptr, ...) and fixed labels
+;; (start, conclusion, f_start, ...) do not end in . and digits.
+(define gensym-counter 0)
+
+(define (reset-gensym!) (set! gensym-counter 0))
+
+(define (gensym [base 'g])
+  (set! gensym-counter (add1 gensym-counter))
+  (string->symbol (format "~a.~a" base gensym-counter)))
+
 (define (racket-id->c-id x)
   (define (->c-id-char c)
     (if (or (char<=? #\A c #\Z)
@@ -2423,44 +2585,6 @@ Changelog:
 ;; Edited by Jan Hubicˇka, Andreas Jaeger, Mark Mitchell
 ;; December 2, 2003
 
-;; The register tables of x86 are in arch.rkt. The definitions below
-;; present them as sets and vectors.
-
-;; We reserve rax and r11 for patching instructions.
-;; We reserve r15 for the rootstack pointer.
-(define rootstack-reg (arch-root-stack-register x86))
-(define reserved-registers (list->set (dict-keys (arch-reserved-colors x86))))
-;; There are 11 other general registers
-;; The ordering here indicates preference in the register allocator.
-;; We put the caller-saved registers first.
-(define general-registers (list->vector (arch-full-registers-for-alloc x86)))
-
-;; This is the definitive list of all the caller-save and callee-save
-;; registers.
-(define caller-save (list->set (arch-caller-save x86)))
-(define callee-save (list->set (arch-callee-save x86)))
-
-;; The ordering here is specified in the x86-64 conventions.
-(define arg-registers (list->vector (arch-arg-registers x86)))
-(define registers-for-alloc (void))
-
-(define (use-minimal-set-of-registers! flag)
-  (use-small-register-set! flag)
-  (set! registers-for-alloc (list->vector (arch-registers-for-alloc x86))))
-
-(use-minimal-set-of-registers! #f)
-
-(define (vector->set vec)
-  (for/set ([v vec]) v))
-
-;; The caller-save and callee-save registers used by the register allcoator.
-(define (caller-save-for-alloc)
-  (set-intersect (set-subtract caller-save reserved-registers)
-                 (vector->set registers-for-alloc)))
-(define (callee-save-for-alloc)
-  (set-intersect (set-subtract callee-save reserved-registers)
-                 (vector->set registers-for-alloc)))
-
 (define byte-register-table
   (make-immutable-hash
    `((ah . rax) (al . rax)
@@ -2473,34 +2597,6 @@ Changelog:
     (unless r?
       (error 'byte-reg->full-reg "invalid byte register ~a" x))
     r?))
-
-;; The positive numbers here correspond to indices in the general-registers
-;; and registers-for-alloc.
-;; The following needs to be a function so that it doesn't execute
-;; before the parameter use-minimal-set-of-registers!  gets set by ad
-;; command line flag! -Jeremy
-(define (reg-colors)
-  (define register-colors '((rax . -1) (rsp . -2) (rbp . -3) (r11 . -4)
-                                       (r15 . -5) (__flag . -6)))
-  (for ([r registers-for-alloc]
-        [i (in-naturals)])
-    (set! register-colors (cons (cons r i) register-colors)))
-  register-colors)
-  
-(define (register->color r)
-  (cond [(assq r (reg-colors)) => (lambda (p) (cdr p))]
-        [else -1])) ;; for registers not used in register allocator.
-  
-;;  (cdr (assq r reg-colors)))
-
-(define (num-registers-for-alloc)
-  (vector-length registers-for-alloc))
-
-(define (color->register c)
-  (vector-ref registers-for-alloc c))
-
-(define registers (set-union (list->set (vector->list general-registers))
-			     (set 'rax 'r11 'r15 'rsp 'rbp '__flag)))
 
 (define (align n alignment)
   (cond [(eq? 0 (modulo n alignment))
