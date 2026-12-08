@@ -69,7 +69,7 @@ Changelog:
          align byte-reg->full-reg print-by-type strip-has-type
          make-lets dict-set-all dict-remove-all goto-label get-basic-blocks 
          symbol-append any-tag parse-program atm? fst
-         print-x86 print-x86-class print-riscv
+         print-x86 print-x86-class print-riscv print-arm arm-apple-flavor
          
          (contract-out [struct Prim ((op symbol?) (arg* exp-list?))])
          (contract-out [struct Var ((name symbol?))])
@@ -144,6 +144,8 @@ Changelog:
          (contract-out [struct JmpIf ((cnd symbol?) (target symbol?))])
          (contract-out [struct Branch ((cc symbol?) (left arg?) (right arg?)
                                        (label symbol?))])
+         (contract-out [struct PreIndex ((reg symbol?) (offset fixnum?))])
+         (contract-out [struct PostIndex ((reg symbol?) (offset fixnum?))])
          (contract-out [struct ByteReg ((name symbol?))])
          
          (struct-out Tagged)
@@ -1506,6 +1508,14 @@ Changelog:
 (struct Branch (cc left right label) #:transparent
   #:property prop:custom-print-quotable 'never)
 
+;; ARM's pre-indexed and post-indexed memory operands: [sp, #-16]! is
+;; at sp - 16 and then sets sp to it; [sp], #16 is at sp and then adds
+;; 16 to sp.
+(struct PreIndex (reg offset) #:transparent
+  #:property prop:custom-print-quotable 'never)
+(struct PostIndex (reg offset) #:transparent
+  #:property prop:custom-print-quotable 'never)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Value struct definitions
 
@@ -1670,6 +1680,8 @@ Changelog:
     [(Var x) #t]
     [(Reg r) #t]
     [(Deref r n) #t]
+    [(PreIndex r n) #t]
+    [(PostIndex r n) #t]
     [(ByteReg r) #t]
     [(? symbol?) #t] ;; for condition code in set instruction
     [(Global name) #t]
@@ -1896,6 +1908,61 @@ Changelog:
         (string-append (if (eq? label 'main) "\t.globl main\n" "")
                        (format "\t.align 2\n~a:\n" label)
                        (string-append* (map print-riscv-instr (Block-instr* block)))
+                       "\n")))]))
+
+;; Whether print-arm prints Apple's flavor of ARM assembly (for macOS)
+;; instead of the Linux flavor. The flavors differ in symbols, which get
+;; a _ prefix on Apple, and in the address of a global. A load or store
+;; of a global goes through x16, which is reserved for this:
+;;
+;;   ldr x0, free_ptr   prints as   adrp x16, free_ptr               (Linux)
+;;                                  ldr x0, [x16, :lo12:free_ptr]
+;;                              or  adrp x16, _free_ptr@PAGE         (Apple)
+;;                                  ldr x0, [x16, _free_ptr@PAGEOFF]
+(define arm-apple-flavor (make-parameter (eq? (system-type 'os) 'macosx)))
+
+(define (arm-symbol name)
+  (if (arm-apple-flavor) (format "_~a" name) (symbol->string name)))
+
+(define (print-arm-arg a)
+  (match a
+    [(Reg r) (symbol->string r)]
+    [(Imm n) (format "#~a" n)]
+    [(Deref r 0) (format "[~a]" r)]
+    [(Deref r n) (format "[~a, #~a]" r n)]
+    [(PreIndex r n) (format "[~a, #~a]!" r n)]
+    [(PostIndex r n) (format "[~a], #~a" r n)]
+    [(Global name) (arm-symbol name)] ; a function's address: adr x0, f
+    [(? symbol?) (symbol->string a)])) ; a condition: cset x0, eq
+
+(define (print-arm-instr i)
+  (match i
+    [(Instr (and op (or 'ldr 'str)) (list r (Global name)))
+     (define-values (page offset)
+       (if (arm-apple-flavor)
+           (values (format "~a@PAGE" (arm-symbol name)) (format "~a@PAGEOFF" (arm-symbol name)))
+           (values name (format ":lo12:~a" name))))
+     (format "\tadrp\tx16, ~a\n\t~a\t~a, [x16, ~a]\n" page op (print-arm-arg r) offset)]
+    ;; a 16-bit immediate, shifted left
+    [(Instr (and op (or 'movz 'movk 'movn)) (list r n (Imm s)))
+     (format "\t~a\t~a, ~a, lsl #~a\n" op (print-arm-arg r) (print-arm-arg n) s)]
+    [(Instr name args)
+     (format "\t~a\t~a\n" name (string-join (map print-arm-arg args) ", "))]
+    [(DirectCall f n) (format "\tbl\t~a\n" (arm-symbol f))]
+    [(IndirectCall f n) (format "\tblr\t~a\n" (print-arm-arg f))]
+    [(Jmp label) (format "\tb\t~a\n" (arm-symbol label))]
+    [(JmpIf cc label) (format "\tb.~a\t~a\n" cc (arm-symbol label))]
+    [(IndirectJmp target) (format "\tbr\t~a\n" (print-arm-arg target))]
+    [(Retq) "\tret\n"]))
+
+(define (print-arm p)
+  (match p
+    [(AsmProgram info blocks)
+     (string-append*
+      (for/list ([(label block) (in-dict blocks)])
+        (string-append (if (eq? label 'main) (format "\t.globl ~a\n" (arm-symbol 'main)) "")
+                       (format "\t.align 2\n~a:\n" (arm-symbol label))
+                       (string-append* (map print-arm-instr (Block-instr* block)))
                        "\n")))]))
 
 
@@ -2229,7 +2296,8 @@ Changelog:
                      (define x86-str
                        (match (target-arch)
                          ['x86 (print-x86 x86)]
-                         ['riscv (print-riscv x86)]))
+                         ['riscv (print-riscv x86)]
+                         ['arm (print-arm x86)]))
                      (write-string x86-str out-file)
                      (newline out-file)
                      (flush-output out-file)
@@ -2366,7 +2434,8 @@ Changelog:
 ;; executable) that links a program with the runtime, and what precedes
 ;; the executable in the command that runs it. A RISC-V program is
 ;; linked by clang, with runtime-riscv.o (make runtime-riscv.o), and
-;; runs under qemu.
+;; runs under qemu. So is an ARM program (with runtime-arm.o), except on
+;; an Apple-silicon Mac, where it is linked by gcc and runs natively.
 (define (link-command arch)
   (match arch
     ['x86 (string-append (if (equal? (system-type 'os) 'macosx)
@@ -2375,12 +2444,19 @@ Changelog:
                                  "gcc -g -std=c99")
                              "gcc -g -std=c99 -z noexecstack")
                          " runtime.o ~a -o ~a")]
-    ['riscv "clang --target=riscv64-linux-gnu -static runtime-riscv.o ~a -o ~a"]))
+    ['riscv "clang --target=riscv64-linux-gnu -static runtime-riscv.o ~a -o ~a"]
+    ['arm (if (apple-silicon?)
+              "gcc -g runtime-arm.o ~a -o ~a"
+              "clang --target=aarch64-linux-gnu -static runtime-arm.o ~a -o ~a")]))
+
+(define (apple-silicon?)
+  (and (eq? (system-type 'os) 'macosx) (eq? (system-type 'arch) 'aarch64)))
 
 (define (run-prefix arch)
   (match arch
     ['x86 ""]
-    ['riscv "qemu-riscv64 "]))
+    ['riscv "qemu-riscv64 "]
+    ['arm (if (apple-silicon?) "" "qemu-aarch64 ")]))
 
 (define (compiler-tests-suite name typechecker passes test-family test-nums)
   (lower-open-file-limit!)

@@ -15,7 +15,7 @@
 ;; allocatable). Such a register can interfere with variables, but no
 ;; variable is assigned to it.
 
-(provide (struct-out arch) x86 riscv target-arch current-arch
+(provide (struct-out arch) x86 riscv arm target-arch current-arch
          use-minimal-set-of-registers!
          arch-registers-for-alloc arch-caller-save-for-alloc
          arch-callee-save-for-alloc arch-register->color)
@@ -69,15 +69,41 @@
         ;; a sign-extended 12-bit immediate
         (lambda (n) (and (<= (- (expt 2 11)) n) (< n (expt 2 11))))))
 
-(define arches `((x86 . ,x86) (riscv . ,riscv)))
+;; ARM (AArch64) with the AAPCS64 calling convention. x9 and x10 are
+;; scratch registers for instruction selection and patching. x16 and x17
+;; (IP0 and IP1): the printer reaches globals through x16, and patching
+;; reaches stack locations beyond the reach of an ldr or str offset
+;; through x17. x18 is reserved by Apple's platform. x28 is the root
+;; stack; x29 and x30 are the frame pointer and the link register. The
+;; return register x0 is also the first argument register, so a tail
+;; call jumps through x9. x0 comes first in the allocation order.
+(define arm
+  (arch '(x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17)
+        '(sp x29 x19 x20 x21 x22 x23 x24 x25 x26 x27 x28)
+        '((x9 . -1) (sp . -2) (x29 . -3) (x10 . -4) (x28 . -5)
+          (x16 . -6) (x17 . -7) (x18 . -8) (x30 . -9))
+        '(x0 x1 x2 x3 x4 x5 x6 x7)
+        'x0
+        'x9
+        'x29
+        'x28
+        '(x0 x1 x2 x3 x4 x5 x6 x7 x8 x11 x12 x13 x14 x15
+          x19 x20 x21 x22 x23 x24 x25 x26 x27)
+        '(x0 x1 x19)
+        ;; add and sub take a 12-bit immediate, which the assembler
+        ;; negates for the other instruction
+        (lambda (n) (< (- (expt 2 12)) n (expt 2 12)))))
+
+(define arches `((x86 . ,x86) (riscv . ,riscv) (arm . ,arm)))
 
 ;; The architecture that the compiler generates code for: 'x86 (the
-;; default) or 'riscv. A compiler for RISC-V says so in compiler.rkt:
+;; default), 'riscv or 'arm. A compiler for RISC-V says so in
+;; compiler.rkt:
 ;;
 ;;   (target-arch 'riscv)
 ;;
 ;; compile-file then prints RISC-V, and compiler-tests links the
-;; program with runtime.c by clang and runs it with qemu.
+;; program by clang and runs it with qemu.
 (define target-arch
   (make-parameter 'x86
                   (lambda (a)

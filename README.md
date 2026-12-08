@@ -87,6 +87,27 @@ On Ubuntu, these need the packages `clang`, `qemu-user`,
 `libc6-dev-riscv64-cross`, `libgcc-13-dev-riscv64-cross` and
 `binutils-riscv64-linux-gnu`.
 
+### ARM
+
+With `(target-arch 'arm)`, `compile-file` prints ARM (AArch64)
+assembly (`print-arm`). On an Apple-silicon Mac, `compiler-tests` links
+each program by gcc with `runtime-arm.o` and runs it natively;
+elsewhere it links it by `clang --target=aarch64-linux-gnu -static`
+with `runtime-arm.o` and runs it with `qemu-aarch64` (Ubuntu packages
+`clang`, `qemu-user`, `libc6-dev-arm64-cross`,
+`libgcc-13-dev-arm64-cross` and `binutils-aarch64-linux-gnu`). `make
+runtime-arm.o` compiles the runtime once. The assembly comes in two
+flavors, chosen by the host: Apple's (on macOS) and Linux's. They
+differ in the `_` prefix of symbols and in how a global is reached
+through `x16`:
+```
+adrp x16, free_ptr                   adrp x16, _free_ptr@PAGE
+ldr x9, [x16, :lo12:free_ptr]        ldr x9, [x16, _free_ptr@PAGEOFF]
+         (Linux)                              (Apple)
+```
+To print Apple's flavor elsewhere, set the parameter
+`arm-apple-flavor` to `#t`.
+
 The register tables of each architecture are in `arch.rkt` (provided
 by `utilities.rkt`), and `(current-arch)` gives those of the target
 architecture. For example, the argument registers and the registers
