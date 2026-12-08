@@ -7,7 +7,7 @@
 (require "interp-Cvec.rkt")
 (require "interp-Cvecof.rkt")
 (require (prefix-in runtime-config: "runtime-config.rkt"))
-(provide interp-Cfun interp-Cfun-mixin)
+(provide interp-Cfun interp-Cfun-mixin interp-Cfun-class)
 
 (define (interp-Cfun-mixin super-class)
   (class super-class
@@ -80,12 +80,13 @@
     
     ))
 
-(define (interp-Cfun p)
-  (define Cfun-class (interp-Cfun-mixin
+(define interp-Cfun-class (interp-Cfun-mixin
                       (interp-Cvecof-mixin
                        (interp-Cvec-mixin
                         (interp-Cwhile-mixin
                          (interp-Cif-mixin
                           (interp-Cvar-mixin
                            interp-Lfun-prime-class)))))))
-  (send (new Cfun-class) interp-program p))
+
+(define (interp-Cfun p)
+  (send (new interp-Cfun-class) interp-program p))

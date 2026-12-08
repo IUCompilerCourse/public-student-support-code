@@ -8,7 +8,7 @@
 (require "interp-Cvecof.rkt")
 (require "interp-Cfun.rkt")
 (require (prefix-in runtime-config: "runtime-config.rkt"))
-(provide interp-Clambda interp-Clambda-mixin)
+(provide interp-Clambda interp-Clambda-mixin interp-Clambda-class)
 
 (define (interp-Clambda-mixin super-class)
   (class super-class
@@ -24,7 +24,7 @@
         [else (super interp-op op)]))
     ))
 
-(define Clambda-class (interp-Clambda-mixin
+(define interp-Clambda-class (interp-Clambda-mixin
                        (interp-Cfun-mixin
                         (interp-Cvecof-mixin
                          (interp-Cvec-mixin
@@ -34,4 +34,4 @@
                              interp-Llambda-prime-class))))))))
   
 (define (interp-Clambda p)
-  (send (new Clambda-class) interp-program p))
+  (send (new interp-Clambda-class) interp-program p))

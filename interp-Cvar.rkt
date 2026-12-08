@@ -3,7 +3,7 @@
 (require racket/dict)
 (require "utilities.rkt")
 (require "interp-Lvar.rkt")
-(provide interp-Cvar interp-Cvar-mixin)
+(provide interp-Cvar interp-Cvar-mixin interp-Cvar-class)
 
 (define (interp-Cvar-mixin super-class)
   (class super-class
@@ -36,5 +36,7 @@
         ))
     ))
     
+(define interp-Cvar-class (interp-Cvar-mixin interp-Lvar-class))
+
 (define (interp-Cvar p)
-  (send (new (interp-Cvar-mixin interp-Lvar-class)) interp-program p))
+  (send (new interp-Cvar-class) interp-program p))

@@ -46,6 +46,7 @@ Changelog:
 					;(require racket/async-channel)
 (require rackunit rackunit/text-ui );rackunit/gui
 (require (only-in ffi/unsafe get-ffi-obj _cprocedure _int _uint64 define-cstruct))
+(require "arch.rkt")
 
 (define (symbolic? e)
   (match e
@@ -1575,6 +1576,15 @@ Changelog:
     [(Begin es body) #t]
     [(Value v) #t]
     [(Inst e ty ts) #t]
+    [(? location?) #t]
+    [else #f]))
+
+;; Registers and stack locations appear in C after lower-calls and
+;; register allocation.
+(define (location? e)
+  (match e
+    [(Reg r) #t]
+    [(Deref r n) #t]
     [else #f]))
 
 (define (atm? e)
@@ -1583,6 +1593,7 @@ Changelog:
     [(Int n) #t]
     [(Bool b) #t]
     [(Void) #t]
+    [(? location?) #t]
     [(HasType e t) (atm? e)]
     [(UncheckedCast e t) (atm? e)]
     [else #f]))
@@ -1612,7 +1623,7 @@ Changelog:
 (define (lhs? v)
   (match v
     [(Var x) #t]
-    [(Reg r) #t]
+    [(? location?) #t]
     [else #f]))
 
 (define (stmt? s)
@@ -2412,38 +2423,30 @@ Changelog:
 ;; Edited by Jan Hubicˇka, Andreas Jaeger, Mark Mitchell
 ;; December 2, 2003
 
+;; The register tables of x86 are in arch.rkt. The definitions below
+;; present them as sets and vectors.
+
 ;; We reserve rax and r11 for patching instructions.
-;; We reserve r15 for the rootstack pointer. 
-(define rootstack-reg 'r15)
-(define reserved-registers (set 'rax 'r11 'r15 'rsp 'rbp))
+;; We reserve r15 for the rootstack pointer.
+(define rootstack-reg (arch-root-stack-register x86))
+(define reserved-registers (list->set (dict-keys (arch-reserved-colors x86))))
 ;; There are 11 other general registers
 ;; The ordering here indicates preference in the register allocator.
 ;; We put the caller-saved registers first.
-(define general-registers (vector 'rcx 'rdx 'rsi 'rdi 'r8 'r9 'r10
-                                  'rbx  'r12 'r13 'r14))
+(define general-registers (list->vector (arch-full-registers-for-alloc x86)))
 
 ;; This is the definitive list of all the caller-save and callee-save
 ;; registers.
-(define caller-save (set 'rax 'rcx 'rdx 'rsi 'rdi 'r8 'r9 'r10 'r11))
-(define callee-save (set 'rsp 'rbp 'rbx 'r12 'r13 'r14 'r15))
+(define caller-save (list->set (arch-caller-save x86)))
+(define callee-save (list->set (arch-callee-save x86)))
 
-(define arg-registers (void))
+;; The ordering here is specified in the x86-64 conventions.
+(define arg-registers (list->vector (arch-arg-registers x86)))
 (define registers-for-alloc (void))
 
-;; registers-for-alloc should always inlcude the arg-registers.
 (define (use-minimal-set-of-registers! flag)
-  (if flag
-      (begin
-        ;; need at least 2 arg-registers, see limit-functions -Jeremy
-        (set! arg-registers (vector 'rdi 'rsi))
-        (set! registers-for-alloc (vector  'rsi 'rdi 'rbx))
-        ; for the example in the register allocation chapter 
-        ;(set! registers-for-alloc (vector 'rcx 'rbx))
-        )
-      (begin
-        ;; The following ordering is specified in the x86-64 conventions.
-        (set! arg-registers (vector 'rdi 'rsi 'rdx 'rcx 'r8 'r9))
-        (set! registers-for-alloc general-registers))))
+  (use-small-register-set! flag)
+  (set! registers-for-alloc (list->vector (arch-registers-for-alloc x86))))
 
 (use-minimal-set-of-registers! #f)
 
