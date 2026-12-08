@@ -65,14 +65,11 @@ Changelog:
          read-fixnum read-program 
 	 compile compile-file check-passes-suite interp-tests compiler-tests
          compiler-tests-gui compiler-tests-suite
-         use-minimal-set-of-registers!
-	 general-registers num-registers-for-alloc registers-for-alloc
-         caller-save callee-save caller-save-for-alloc callee-save-for-alloc
-	 arg-registers rootstack-reg register->color color->register
-         registers align byte-reg->full-reg print-by-type strip-has-type
+         (all-from-out "arch.rkt")
+         align byte-reg->full-reg print-by-type strip-has-type
          make-lets dict-set-all dict-remove-all goto-label get-basic-blocks 
-         symbol-append any-tag parse-program vector->set atm? fst
-         print-x86 print-x86-class print-riscv target-arch
+         symbol-append any-tag parse-program atm? fst
+         print-x86 print-x86-class print-riscv
          
          (contract-out [struct Prim ((op symbol?) (arg* exp-list?))])
          (contract-out [struct Var ((name symbol?))])
@@ -1502,6 +1499,7 @@ Changelog:
                [(eq? (AST-output-syntax) 'abstract-syntax)
                 (csp ast port mode)]
                ))))])
+  
 
 ;; RISC-V's compare and branch: if left cc right then jump to label,
 ;; where cc is eq, ne, lt, ge or ltu (beq, bne, blt, bge, bltu).
@@ -1899,20 +1897,6 @@ Changelog:
                        (format "\t.align 2\n~a:\n" label)
                        (string-append* (map print-riscv-instr (Block-instr* block)))
                        "\n")))]))
-
-;; The architecture that the compiler generates code for: 'x86 (the
-;; default) or 'riscv. A compiler for RISC-V says so in compiler.rkt:
-;;
-;;   (target-arch 'riscv)
-;;
-;; compile-file then prints RISC-V, and compiler-tests links the
-;; program with runtime.c by clang and runs it with qemu.
-(define target-arch
-  (make-parameter 'x86
-                  (lambda (a)
-                    (unless (memq a '(x86 riscv))
-                      (error 'target-arch "expected 'x86 or 'riscv, not ~a" a))
-                    a)))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2501,44 +2485,6 @@ Changelog:
 ;; Edited by Jan Hubicˇka, Andreas Jaeger, Mark Mitchell
 ;; December 2, 2003
 
-;; The register tables of x86 are in arch.rkt. The definitions below
-;; present them as sets and vectors.
-
-;; We reserve rax and r11 for patching instructions.
-;; We reserve r15 for the rootstack pointer.
-(define rootstack-reg (arch-root-stack-register x86))
-(define reserved-registers (list->set (dict-keys (arch-reserved-colors x86))))
-;; There are 11 other general registers
-;; The ordering here indicates preference in the register allocator.
-;; We put the caller-saved registers first.
-(define general-registers (list->vector (arch-full-registers-for-alloc x86)))
-
-;; This is the definitive list of all the caller-save and callee-save
-;; registers.
-(define caller-save (list->set (arch-caller-save x86)))
-(define callee-save (list->set (arch-callee-save x86)))
-
-;; The ordering here is specified in the x86-64 conventions.
-(define arg-registers (list->vector (arch-arg-registers x86)))
-(define registers-for-alloc (void))
-
-(define (use-minimal-set-of-registers! flag)
-  (use-small-register-set! flag)
-  (set! registers-for-alloc (list->vector (arch-registers-for-alloc x86))))
-
-(use-minimal-set-of-registers! #f)
-
-(define (vector->set vec)
-  (for/set ([v vec]) v))
-
-;; The caller-save and callee-save registers used by the register allcoator.
-(define (caller-save-for-alloc)
-  (set-intersect (set-subtract caller-save reserved-registers)
-                 (vector->set registers-for-alloc)))
-(define (callee-save-for-alloc)
-  (set-intersect (set-subtract callee-save reserved-registers)
-                 (vector->set registers-for-alloc)))
-
 (define byte-register-table
   (make-immutable-hash
    `((ah . rax) (al . rax)
@@ -2551,34 +2497,6 @@ Changelog:
     (unless r?
       (error 'byte-reg->full-reg "invalid byte register ~a" x))
     r?))
-
-;; The positive numbers here correspond to indices in the general-registers
-;; and registers-for-alloc.
-;; The following needs to be a function so that it doesn't execute
-;; before the parameter use-minimal-set-of-registers!  gets set by ad
-;; command line flag! -Jeremy
-(define (reg-colors)
-  (define register-colors '((rax . -1) (rsp . -2) (rbp . -3) (r11 . -4)
-                                       (r15 . -5) (__flag . -6)))
-  (for ([r registers-for-alloc]
-        [i (in-naturals)])
-    (set! register-colors (cons (cons r i) register-colors)))
-  register-colors)
-  
-(define (register->color r)
-  (cond [(assq r (reg-colors)) => (lambda (p) (cdr p))]
-        [else -1])) ;; for registers not used in register allocator.
-  
-;;  (cdr (assq r reg-colors)))
-
-(define (num-registers-for-alloc)
-  (vector-length registers-for-alloc))
-
-(define (color->register c)
-  (vector-ref registers-for-alloc c))
-
-(define registers (set-union (list->set (vector->list general-registers))
-			     (set 'rax 'r11 'r15 'rsp 'rbp '__flag)))
 
 (define (align n alignment)
   (cond [(eq? 0 (modulo n alignment))

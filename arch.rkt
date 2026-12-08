@@ -15,7 +15,8 @@
 ;; allocatable). Such a register can interfere with variables, but no
 ;; variable is assigned to it.
 
-(provide (struct-out arch) x86 riscv use-small-register-set!
+(provide (struct-out arch) x86 riscv target-arch current-arch
+         use-minimal-set-of-registers!
          arch-registers-for-alloc arch-caller-save-for-alloc
          arch-callee-save-for-alloc arch-register->color)
 
@@ -68,9 +69,30 @@
         ;; a sign-extended 12-bit immediate
         (lambda (n) (and (<= (- (expt 2 11)) n) (< n (expt 2 11))))))
 
+(define arches `((x86 . ,x86) (riscv . ,riscv)))
+
+;; The architecture that the compiler generates code for: 'x86 (the
+;; default) or 'riscv. A compiler for RISC-V says so in compiler.rkt:
+;;
+;;   (target-arch 'riscv)
+;;
+;; compile-file then prints RISC-V, and compiler-tests links the
+;; program with runtime.c by clang and runs it with qemu.
+(define target-arch
+  (make-parameter 'x86
+                  (lambda (a)
+                    (unless (assq a arches)
+                      (error 'target-arch "expected one of ~a, not ~a"
+                             (dict-keys arches) a))
+                    a)))
+
+;; The register tables of the target architecture, for example
+;; (arch-arg-registers (current-arch)).
+(define (current-arch) (dict-ref arches (target-arch)))
+
 (define small-register-set #f)
 
-(define (use-small-register-set! flag)
+(define (use-minimal-set-of-registers! flag)
   (set! small-register-set flag))
 
 (define (arch-registers-for-alloc a)

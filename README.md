@@ -85,8 +85,19 @@ it with qemu:
 ```
 On Ubuntu, these need the packages `clang`, `qemu-user`,
 `libc6-dev-riscv64-cross`, `libgcc-13-dev-riscv64-cross` and
-`binutils-riscv64-linux-gnu`. The register tables of RISC-V are the
-value `riscv` in `arch.rkt`.
+`binutils-riscv64-linux-gnu`.
+
+The register tables of each architecture are in `arch.rkt` (provided
+by `utilities.rkt`), and `(current-arch)` gives those of the target
+architecture. For example, the argument registers and the registers
+for allocation, in order of preference:
+```
+(arch-arg-registers (current-arch))        ; '(rdi rsi rdx rcx r8 r9) on x86
+(arch-registers-for-alloc (current-arch))  ; '(rcx rdx ...) on x86
+(arch-register->color (current-arch) 'rcx) ; 0
+```
+`(use-minimal-set-of-registers! #t)` makes the register allocator use
+a small set of registers, so that small programs spill.
 
 There is an example "compiler" in the file `compiler.rkt`.  That
 file defines two passes that translate R_0 programs to R_0 programs
