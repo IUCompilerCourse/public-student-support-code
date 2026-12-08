@@ -51,8 +51,8 @@
         ;; a sign-extended 32-bit immediate
         (lambda (n) (and (<= (- (expt 2 31)) n) (< n (expt 2 31))))))
 
-;; RV64 with the standard calling convention. Instruction selection and
-;; patching use t0, t1 and t2 as scratch registers. The return register
+;; RV64 with the standard calling convention. Instruction selection
+;; uses t0, t1 and t2 as scratch registers. The return register
 ;; a0 is also the first argument register, so a tail call jumps through
 ;; t0. a0 comes first in the allocation order.
 (define riscv
@@ -70,9 +70,9 @@
         (lambda (n) (and (<= (- (expt 2 11)) n) (< n (expt 2 11))))))
 
 ;; ARM (AArch64) with the AAPCS64 calling convention. x9 and x10 are
-;; scratch registers for instruction selection and patching. x16 and x17
-;; (IP0 and IP1): the printer reaches globals through x16, and patching
-;; reaches stack locations beyond the reach of an ldr or str offset
+;; scratch registers for instruction selection. x16 and x17 (IP0 and
+;; IP1): the printer reaches globals through x16, and instruction
+;; selection reaches stack locations beyond the reach of an ldr or str offset
 ;; through x17. x18 is reserved by Apple's platform. x28 is the root
 ;; stack; x29 and x30 are the frame pointer and the link register. The
 ;; return register x0 is also the first argument register, so a tail
