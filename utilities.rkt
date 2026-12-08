@@ -82,8 +82,8 @@ Changelog:
          (struct-out ProgramDefsExp)
          (struct-out ProgramDefs)
          (struct-out CProgram)
-         (struct-out X86Program)
-         (struct-out X86ProgramDefs)
+         (struct-out AsmProgram)
+         (struct-out AsmProgramDefs)
          (contract-out [struct WhileLoop ((cnd exp?) (body exp?))])
          (contract-out [struct SetBang ((var symbol?) (rhs exp?))])
          (contract-out [struct GetBang ((var symbol?))])
@@ -134,8 +134,8 @@ Changelog:
          (contract-out [struct Reg ((name symbol?))])
          (contract-out [struct Deref ((reg symbol?) (offset fixnum?))])
          (contract-out [struct Instr ((name symbol?) (arg* arg-list?))])
-         (contract-out [struct Callq ((target symbol?) (arity fixnum?))])
-         (contract-out [struct IndirectCallq ((target arg?) (arity fixnum?))])
+         (contract-out [struct DirectCall ((target symbol?) (arity fixnum?))])
+         (contract-out [struct IndirectCall ((target arg?) (arity fixnum?))])
          (contract-out [struct IndirectJmp ((target arg?))])
          (struct-out Retq)
          (contract-out [struct Jmp ((target symbol?))])
@@ -145,6 +145,8 @@ Changelog:
          (struct-out Global)
 
          (contract-out [struct JmpIf ((cnd symbol?) (target symbol?))])
+         (contract-out [struct Branch ((cc symbol?) (left arg?) (right arg?)
+                                       (label symbol?))])
          (contract-out [struct ByteReg ((name symbol?))])
          
          (struct-out Tagged)
@@ -540,19 +542,19 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct X86ProgramDefs (info def*) #:transparent #:property prop:custom-print-quotable 'never
+(struct AsmProgramDefs (info def*) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'X86ProgramDefs)
-                 (lambda (obj) (list (X86ProgramDefs-info obj)
-                                     (X86ProgramDefs-def* obj)
+                 (lambda (obj) 'AsmProgramDefs)
+                 (lambda (obj) (list (AsmProgramDefs-info obj)
+                                     (AsmProgramDefs-def* obj)
                                      )))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(X86ProgramDefs info def*)
+                    [(AsmProgramDefs info def*)
                      (write-string "functions:" port)
                      (newline port)
                      (for ([def def*])
@@ -591,20 +593,20 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct X86Program (info blocks)
+(struct AsmProgram (info blocks)
   #:transparent
   #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'X86Program)
-                 (lambda (obj) (list (X86Program-info obj)
-                                     (X86Program-blocks obj))))])
+                 (lambda (obj) 'AsmProgram)
+                 (lambda (obj) (list (AsmProgram-info obj)
+                                     (AsmProgram-blocks obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(X86Program info blocks)
+                    [(AsmProgram info blocks)
                      (write-string "program:" port)
                      (newline port)
                      (print-info info port mode)
@@ -1334,17 +1336,17 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct Callq (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct DirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'Callq)
-                 (lambda (obj) (list (Callq-target obj) (Callq-arity obj))))])
+                 (lambda (obj) 'DirectCall)
+                 (lambda (obj) (list (DirectCall-target obj) (DirectCall-arity obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(Callq label arity)
+                    [(DirectCall label arity)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1371,18 +1373,18 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct IndirectCallq (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct IndirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'IndirectCallq)
-                 (lambda (obj) (list (IndirectCallq-target obj)
-                                     (IndirectCallq-arity obj))))])
+                 (lambda (obj) 'IndirectCall)
+                 (lambda (obj) (list (IndirectCall-target obj)
+                                     (IndirectCall-arity obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(IndirectCallq target arity)
+                    [(IndirectCall target arity)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1500,7 +1502,12 @@ Changelog:
                [(eq? (AST-output-syntax) 'abstract-syntax)
                 (csp ast port mode)]
                ))))])
-  
+
+;; RISC-V's compare and branch: if left cc right then jump to label,
+;; where cc is eq, ne, lt, ge or ltu (beq, bne, blt, bge, bltu).
+(struct Branch (cc left right label) #:transparent
+  #:property prop:custom-print-quotable 'never)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Value struct definitions
 
@@ -1679,13 +1686,14 @@ Changelog:
 (define (instr? ins)
   (match ins
     [(Instr name arg*) #t]
-    [(Callq label n) #t]
+    [(DirectCall label n) #t]
     [(Retq) #t]
-    [(IndirectCallq a n) #t]
+    [(IndirectCall a n) #t]
     [(Jmp label) #t]
     [(IndirectJmp target) #t]
     [(TailJmp a n) #t]
     [(JmpIf c t) #t]
+    [(Branch cc l r t) #t]
     [else #f]
     ))
 
@@ -1801,9 +1809,9 @@ Changelog:
     (define/public (print-x86-instr e)
       (verbose "print-x86-instr" e)
       (match e
-        [(Callq f n)
+        [(DirectCall f n)
          (format "\tcallq\t~a\n" (label-name (symbol->string f)))]
-        [(IndirectCallq f n)
+        [(IndirectCall f n)
          (format "\tcallq\t*~a\n" (print-x86-imm f))]
         [(Jmp label) (format "\tjmp ~a\n" (label-name label))]
         [(IndirectJmp target) (format "\tjmp *~a\n" (print-x86-imm target))]
@@ -1829,7 +1837,7 @@ Changelog:
 
     (define/public (print-x86 e)
       (match e
-        [(X86Program info blocks)
+        [(AsmProgram info blocks)
          (string-append
           (string-append*
            (for/list ([(label block) (in-dict blocks)])
@@ -1857,35 +1865,34 @@ Changelog:
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Printing RISC-V
 ;;
-;; RISC-V (RV64) programs use the x86 program and instruction structs.
 ;; An Instr's operands are in the order of RISC-V's assembly syntax,
 ;; destination first (add a0, a1, 7), except in stores (sd a0, 8(t0)).
-;; A branch is an Instr whose last operand is the label (blt a0, a1, l).
-;; Callq, IndirectCallq, Jmp, IndirectJmp and Retq print as call, jalr,
-;; j, jr and ret. Labels have no '_' prefix: RISC-V programs are built
-;; for Linux.
+;; DirectCall, IndirectCall, Jmp, IndirectJmp and Retq print as call,
+;; jalr, j, jr and ret, and (Branch 'lt a b l) as blt a, b, l. Labels have
+;; no '_' prefix: RISC-V programs are built for Linux.
 
 (define (print-riscv-arg a)
   (match a
     [(Reg r) (symbol->string r)]
     [(Imm n) (number->string n)]
     [(Deref r n) (format "~a(~a)" n r)]
-    [(Global name) (symbol->string name)]
-    [(? symbol?) (symbol->string a)]))
+    [(Global name) (symbol->string name)]))
 
 (define (print-riscv-instr i)
   (match i
     [(Instr name args)
      (format "\t~a\t~a\n" name (string-join (map print-riscv-arg args) ", "))]
-    [(Callq f n) (format "\tcall\t~a\n" f)]
-    [(IndirectCallq f n) (format "\tjalr\t~a\n" (print-riscv-arg f))]
+    [(Branch cc a b label)
+     (format "\tb~a\t~a, ~a, ~a\n" cc (print-riscv-arg a) (print-riscv-arg b) label)]
+    [(DirectCall f n) (format "\tcall\t~a\n" f)]
+    [(IndirectCall f n) (format "\tjalr\t~a\n" (print-riscv-arg f))]
     [(Jmp label) (format "\tj\t~a\n" label)]
     [(IndirectJmp target) (format "\tjr\t~a\n" (print-riscv-arg target))]
     [(Retq) "\tret\n"]))
 
 (define (print-riscv p)
   (match p
-    [(X86Program info blocks)
+    [(AsmProgram info blocks)
      (string-append*
       (for/list ([(label block) (in-dict blocks)])
         (string-append (if (eq? label 'main) "\t.globl main\n" "")
