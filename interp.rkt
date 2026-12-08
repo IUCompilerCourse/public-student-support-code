@@ -1320,10 +1320,6 @@
            (debug "indirect callq" ast)
            (define f-val ((interp-x86-exp env) f))
            (call-function f-val ss env)]
-          [(cons (TailJmp f n) ss)
-           (debug "tail jmp" ast)
-           (define f-val ((interp-x86-exp env) f))
-           (call-function f-val '() env)]
           [(cons (DirectCall f _) ss) 
            #:when (not (set-member? (builtin-funs) f))
            (call-function (lookup f env) ss env)]

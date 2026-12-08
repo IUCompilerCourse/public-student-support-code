@@ -136,7 +136,6 @@ Changelog:
          (contract-out [struct IndirectJmp ((target arg?))])
          (struct-out Retq)
          (contract-out [struct Jmp ((target symbol?))])
-         (contract-out [struct TailJmp ((target arg?) (arity fixnum?))])
          (contract-out [struct Block ((info any?) (instr* instr-list?))])
          (struct-out StackArg)
          (struct-out Global)
@@ -1433,25 +1432,6 @@ Changelog:
                [(eq? (AST-output-syntax) 'abstract-syntax)
                 (csp ast port mode)]
                ))))])
-  
-(struct TailJmp (target arity) #:transparent #:property prop:custom-print-quotable 'never
-  #:methods gen:custom-write
-  [(define write-proc
-     (let ([csp (make-constructor-style-printer
-                 (lambda (obj) 'TailJmp)
-                 (lambda (obj) (list (TailJmp-target obj) (TailJmp-arity obj))))])
-       (lambda (ast port mode)
-         (cond [(eq? (AST-output-syntax) 'concrete-syntax)
-                (match ast
-                  [(TailJmp target arity)
-                   (let-values ([(line col pos) (port-next-location port)])
-                     (write-string "tail-jmp" port)
-                     (write-string " " port)
-                     (write target port)
-                     (newline-and-indent port col))])]
-               [(eq? (AST-output-syntax) 'abstract-syntax)
-                (csp ast port mode)]
-               ))))])
 
 (struct Block (info instr*) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
@@ -1701,7 +1681,6 @@ Changelog:
     [(IndirectCall a n) #t]
     [(Jmp label) #t]
     [(IndirectJmp target) #t]
-    [(TailJmp a n) #t]
     [(JmpIf c t) #t]
     [(Branch cc l r t) #t]
     [else #f]
