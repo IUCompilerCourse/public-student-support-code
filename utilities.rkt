@@ -57,7 +57,7 @@ Changelog:
 
 (provide debug-level AST-output-syntax at-debug-level? debug verbose copious
          map2 map3 b2i i2b
-         racket-id->c-id 
+         racket-id->c-id gensym
          hash-union set-union*
          fix while 
          label-name lookup extend-env make-dispatcher assert
@@ -2040,7 +2040,7 @@ Changelog:
 ;; The association list may be constructed of either
 ;; immutable or mutable pairs.
 ;;
-(define no-default (gensym))
+(define no-default (string->uninterned-symbol "no-default"))
 
 (define fst
   (lambda (p)
@@ -2156,7 +2156,8 @@ Changelog:
 (define ((check-passes-suite name typechecker passes initial-interp) test-name)
   (test-suite
    test-name
-   (let* ([input-file-name (format "./tests/~a.in" test-name)]
+   (let* ([_ (reset-gensym!)]
+          [input-file-name (format "./tests/~a.in" test-name)]
           [result-file-name (format "./tests/~a.res" test-name)]
           [program-name (format "./tests/~a.rkt" test-name)]
           [sexp (read-program program-name)]
@@ -2255,6 +2256,7 @@ Changelog:
     (define file-base (string-trim prog-file-name ".rkt"))
     (define out-file-name (string-append file-base ".s"))
     (trace "testing" prog-file-name)
+    (reset-gensym!)
     (call-with-output-file
       out-file-name
       #:exists 'replace
@@ -2545,6 +2547,27 @@ Changelog:
 	(void))))
 
 ;; (case-> (symbol . -> . symbol) (string . -> . string))
+;; gensym returns a fresh interned symbol, base.n, where n counts the
+;; symbols that it has created since the test harness last reset it
+;; (before each test, and in compile-file). It replaces Racket's gensym,
+;; whose uninterned symbols get hash codes from a global counter: with
+;; them, the order of the hash tables of variables, and so the choices
+;; of the register allocator, depended on how many hash codes the
+;; process had handed out before, so on which modules were loaded and
+;; which tests ran first. Now a program's code depends only on the
+;; compiler and the program. A gensym'd name cannot be a name that the
+;; compiler does not create with gensym: uniquify renames every variable
+;; and function (except main) of the program, with gensym, and the names
+;; of the runtime (main, initialize, free_ptr, ...) and fixed labels
+;; (start, conclusion, f_start, ...) do not end in . and digits.
+(define gensym-counter 0)
+
+(define (reset-gensym!) (set! gensym-counter 0))
+
+(define (gensym [base 'g])
+  (set! gensym-counter (add1 gensym-counter))
+  (string->symbol (format "~a.~a" base gensym-counter)))
+
 (define (racket-id->c-id x)
   (define (->c-id-char c)
     (if (or (char<=? #\A c #\Z)
