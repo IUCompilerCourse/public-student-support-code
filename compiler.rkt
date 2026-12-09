@@ -89,12 +89,9 @@
 
 ;; select-instructions : Cvar -> x86int
 ;; Emits only legal instructions: e.g. at most one memory operand.
+;; Also emits the blocks main (the prelude) and conclusion.
 (define (select-instructions p)
   (error "TODO: code goes here (select-instructions)"))
-
-;; prelude-and-conclusion : x86int -> x86int
-(define (prelude-and-conclusion p)
-  (error "TODO: code goes here (prelude-and-conclusion)"))
 
 ;; Define the compiler passes to be used by interp-tests and the grader
 ;; Note that your compiler file (the file that defines the passes)
@@ -107,5 +104,4 @@
      ;; ("explicate control" ,explicate-control ,interp-Cvar ,type-check-Cvar)
      ;; ("assign homes" ,assign-homes ,(interp-Creg interp-Cvar-class (current-arch)))
      ;; ("instruction selection" ,select-instructions ,interp-x86-0)
-     ;; ("prelude-and-conclusion" ,prelude-and-conclusion ,interp-x86-0)
      ))
