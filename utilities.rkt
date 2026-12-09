@@ -131,8 +131,8 @@ Changelog:
          (contract-out [struct Reg ((name symbol?))])
          (contract-out [struct Deref ((reg symbol?) (offset fixnum?))])
          (contract-out [struct Instr ((name symbol?) (arg* arg-list?))])
-         (contract-out [struct DirectCall ((target symbol?) (arity fixnum?))])
-         (contract-out [struct IndirectCall ((target arg?) (arity fixnum?))])
+         (contract-out [struct DirectCall ((target symbol?))])
+         (contract-out [struct IndirectCall ((target arg?))])
          (contract-out [struct IndirectJmp ((target arg?))])
          (struct-out Retq)
          (contract-out [struct Jmp ((target symbol?))])
@@ -1334,17 +1334,17 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct DirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct DirectCall (target) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
                  (lambda (obj) 'DirectCall)
-                 (lambda (obj) (list (DirectCall-target obj) (DirectCall-arity obj))))])
+                 (lambda (obj) (list (DirectCall-target obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(DirectCall label arity)
+                    [(DirectCall label)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1371,18 +1371,17 @@ Changelog:
                 (csp ast port mode)]
                ))))])
 
-(struct IndirectCall (target arity) #:transparent #:property prop:custom-print-quotable 'never
+(struct IndirectCall (target) #:transparent #:property prop:custom-print-quotable 'never
   #:methods gen:custom-write
   [(define write-proc
      (let ([csp (make-constructor-style-printer
                  (lambda (obj) 'IndirectCall)
-                 (lambda (obj) (list (IndirectCall-target obj)
-                                     (IndirectCall-arity obj))))])
+                 (lambda (obj) (list (IndirectCall-target obj))))])
        (lambda (ast port mode)
          (cond [(eq? (AST-output-syntax) 'concrete-syntax)
                 (let ([recur (make-recur port mode)])
                   (match ast
-                    [(IndirectCall target arity)
+                    [(IndirectCall target)
                      (let-values ([(line col pos) (port-next-location port)])
                        (write-string "callq" port)
                        (write-string " " port)
@@ -1676,9 +1675,9 @@ Changelog:
 (define (instr? ins)
   (match ins
     [(Instr name arg*) #t]
-    [(DirectCall label n) #t]
+    [(DirectCall label) #t]
     [(Retq) #t]
-    [(IndirectCall a n) #t]
+    [(IndirectCall a) #t]
     [(Jmp label) #t]
     [(IndirectJmp target) #t]
     [(JmpIf c t) #t]
@@ -1798,9 +1797,9 @@ Changelog:
     (define/public (print-x86-instr e)
       (verbose "print-x86-instr" e)
       (match e
-        [(DirectCall f n)
+        [(DirectCall f)
          (format "\tcallq\t~a\n" (label-name (symbol->string f)))]
-        [(IndirectCall f n)
+        [(IndirectCall f)
          (format "\tcallq\t*~a\n" (print-x86-imm f))]
         [(Jmp label) (format "\tjmp ~a\n" (label-name label))]
         [(IndirectJmp target) (format "\tjmp *~a\n" (print-x86-imm target))]
@@ -1873,8 +1872,8 @@ Changelog:
      (format "\t~a\t~a\n" name (string-join (map print-riscv-arg args) ", "))]
     [(Branch cc a b label)
      (format "\tb~a\t~a, ~a, ~a\n" cc (print-riscv-arg a) (print-riscv-arg b) label)]
-    [(DirectCall f n) (format "\tcall\t~a\n" f)]
-    [(IndirectCall f n) (format "\tjalr\t~a\n" (print-riscv-arg f))]
+    [(DirectCall f) (format "\tcall\t~a\n" f)]
+    [(IndirectCall f) (format "\tjalr\t~a\n" (print-riscv-arg f))]
     [(Jmp label) (format "\tj\t~a\n" label)]
     [(IndirectJmp target) (format "\tjr\t~a\n" (print-riscv-arg target))]
     [(Retq) "\tret\n"]))
@@ -1927,8 +1926,8 @@ Changelog:
      (format "\t~a\t~a, ~a, lsl #~a\n" op (print-arm-arg r) (print-arm-arg n) s)]
     [(Instr name args)
      (format "\t~a\t~a\n" name (string-join (map print-arm-arg args) ", "))]
-    [(DirectCall f n) (format "\tbl\t~a\n" (arm-symbol f))]
-    [(IndirectCall f n) (format "\tblr\t~a\n" (print-arm-arg f))]
+    [(DirectCall f) (format "\tbl\t~a\n" (arm-symbol f))]
+    [(IndirectCall f) (format "\tblr\t~a\n" (print-arm-arg f))]
     [(Jmp label) (format "\tb\t~a\n" (arm-symbol label))]
     [(JmpIf cc label) (format "\tb.~a\t~a\n" cc (arm-symbol label))]
     [(IndirectJmp target) (format "\tbr\t~a\n" (print-arm-arg target))]

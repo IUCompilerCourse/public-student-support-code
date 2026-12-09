@@ -278,7 +278,7 @@
           (copious "R1/interp-x86-instr" (car ast)))
         (match ast
 	   ['() env]
-	   [(cons (DirectCall 'read_int _) ss)
+	   [(cons (DirectCall 'read_int) ss)
             (let ([v (read)])
               (copious "read " v)
               ((interp-x86-instr (cons (cons 'rax v) env)) ss))]
@@ -926,7 +926,7 @@
            ((interp-x86-instr
              `((rax . ,(allocate-page! 'alloc num-bytes)) . ,env))
 	    ss)]
-          [(cons (DirectCall 'collect _) ss)
+          [(cons (DirectCall 'collect) ss)
            (define rootstack ((interp-x86-exp env) (Reg 'rdi)))
            (define bytes-requested ((interp-x86-exp env) (Reg 'rsi)))
            ((collect!) rootstack bytes-requested)
@@ -1316,14 +1316,14 @@
            (define value   ((interp-x86-exp env) s))
            (define new-env ((interp-x86-store env) d value))
            ((interp-x86-instr new-env) ss)]
-          [(cons (IndirectCall f _) ss)
+          [(cons (IndirectCall f) ss)
            (debug "indirect callq" ast)
            (define f-val ((interp-x86-exp env) f))
            (call-function f-val ss env)]
-          [(cons (DirectCall f _) ss) 
+          [(cons (DirectCall f) ss) 
            #:when (not (set-member? (builtin-funs) f))
            (call-function (lookup f env) ss env)]
-          [(cons (DirectCall 'exit _) ss)
+          [(cons (DirectCall 'exit) ss)
            (error 'interp-x86 "exiting")]
           [else
            ((super interp-x86-instr env) ast)]
@@ -1792,16 +1792,16 @@
         (when (pair? ast)
           (copious "gradual/interp-x86-instr" (car ast)))
 	(match ast
-          [(cons (DirectCall 'proxy_vector_length _) ss)
+          [(cons (DirectCall 'proxy_vector_length) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define v (proxy-vector-length vec))
            ((interp-x86-instr (cons (cons 'rax v) env)) ss)]
-          [(cons (DirectCall 'proxy_vector_ref _) ss)
+          [(cons (DirectCall 'proxy_vector_ref) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define i ((interp-x86-exp env) (Reg 'rsi)))
            (define v (proxy-vector-ref vec i))
            ((interp-x86-instr (cons (cons 'rax v) env)) ss)]
-          [(cons (DirectCall 'proxy_vector_set _) ss)
+          [(cons (DirectCall 'proxy_vector_set) ss)
            (define vec ((interp-x86-exp env) (Reg 'rdi)))
            (define i ((interp-x86-exp env) (Reg 'rsi)))
            (define arg ((interp-x86-exp env) (Reg 'rdx)))
@@ -1844,11 +1844,11 @@
         (when (pair? ast)
           (copious "interp-x86-python/interp-x86-instr" (car ast)))
         (match ast
-          [(cons (DirectCall 'read_int _) ss)
+          [(cons (DirectCall 'read_int) ss)
            (let ([v (min max-int64 (max min-int64 (read)))])
              (copious "read " v)
              ((interp-x86-instr (cons (cons 'rax v) env)) ss))]
-          [(cons (DirectCall 'print_int _) ss)
+          [(cons (DirectCall 'print_int) ss)
            (printf "~a" (lookup 'rdi env))
            ((interp-x86-instr env) ss)]
           [else ((super interp-x86-instr env) ast)])))
