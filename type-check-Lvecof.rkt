@@ -30,6 +30,7 @@
         (match e
           [(Prim 'make-vector (list e1 e2))
            (define-values (e1^ t1) (recur e1))
+           (check-type-equal? t1 'Integer e1)
            (define-values (e2^ elt-type) (recur e2))
            (define vec-type `(Vectorof ,elt-type))
            (define mk-vec (Prim 'make-vector (list e1^ e2^)))
@@ -98,7 +99,7 @@
               (values (Prim 'vectorof-ref (list e1^ e2^)) elt-type)]
              [else
               (error 'type-check
-                     "expected a vectorof in vectorof-ref, not " t1)])]
+                     "expected a vectorof in vectorof-ref, not ~a" t1)])]
           
           [(Prim 'vectorof-set! (list e1 e2 e3) )
            (define-values (e-vec t-vec) (recur e1))

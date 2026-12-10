@@ -2024,13 +2024,13 @@ Changelog:
   (lambda (p)
     (cond [(pair? p)   (car p)]
           [(mpair? p)  (mcar p)]
-          [else        (error 'fst "not a pair of any sort" p)])))
+          [else        (error 'fst "not a pair of any sort: ~v" p)])))
 
 (define snd
   (lambda (p)
     (cond [(pair? p)   (cdr p)]
           [(mpair? p)  (mcdr p)]
-          [else        (error 'snd "not a pair of any sort" p)])))
+          [else        (error 'snd "not a pair of any sort: ~v" p)])))
 
 (define (pairish? p)
   (or (pair? p) (mpair? p)))
