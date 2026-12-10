@@ -61,7 +61,7 @@
       (match ast
         [(Def f `([,xs : ,ps] ...) rt info blocks)
          (cons f (box (CFunction xs `((name . ,f)) blocks '())))]
-        [else (error 'interp-def "unhandled" ast)]
+        [else (error 'interp-def "unhandled ~v" ast)]
         ))
 
     (define/override (interp-program ast)

@@ -18,7 +18,7 @@
       [(Prim 'read '())
        (define r (read))
        (cond [(fixnum? r) r]
-             [else (error 'interp_exp "expected an integer" r)])]
+             [else (error 'interp_exp "expected an integer, not ~v" r)])]
       [(Prim '- (list e))
        (define v (interp_exp e))
        (fx- 0 v)]
@@ -51,7 +51,7 @@
         [(Prim 'read '())
          (define r (read))
          (cond [(fixnum? r) r]
-               [else (error 'interp_exp "expected an integer" r)])]
+               [else (error 'interp_exp "expected an integer, not ~v" r)])]
         [(Prim '- (list e))
          (define v ((interp_exp env) e))
          (fx- 0 v)]

@@ -98,7 +98,7 @@
       (set-box! memory
 	(let loop ([memory (unbox memory)])
 	  (match memory
-	    [`() (error 'free "invalid address ~a, not currently allocated")]
+	    [`() (error 'free "invalid address ~a, not currently allocated" addr)]
 	    [`(,(and page `(page ,ptr ,_ ,_ ,_)) . ,pages)
 	     (if (= addr ptr)
 		 pages
