@@ -42,7 +42,7 @@
            [#f (error 'type-check "undefined type variable ~a" x)]
            ['Type (cons (cons x t) env)]
            [t^ (check-type-equal? t t^ 'matching) env])]
-        [(other wise) (error 'type-check "mismatch ~a != a" param_ty arg_ty)]))
+        [(other wise) (error 'type-check "mismatch ~a != ~a" param_ty arg_ty)]))
       (copious 'match-types "done" param_ty arg_ty result)
       result)
 
