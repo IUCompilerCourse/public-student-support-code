@@ -65,14 +65,14 @@
     (define/override (fun-def-type d)
       (match d
         [(Def f (list `[,xs : ,ps] ...) rt info body)  `(,@ps -> ,rt)]
-        [(Poly ts (Def f (list `[,xs : ,ps] ...) rt info body))
+        [(Generic ts (Def f (list `[,xs : ,ps] ...) rt info body))
          `(All ,ts (,@ps -> ,rt))]
         [else (error 'fun-def-type "expected function definition, not ~a" d)]))
 
     (define/public (def-name d)
       (match d
         [(Def f params rt info body) f]
-        [(Poly ts (Def f params rt info body)) f]))
+        [(Generic ts (Def f params rt info body)) f]))
     
     (define/public ((check-well-formed env) ty)
       (match ty
@@ -103,7 +103,7 @@
          (match type
            [`(All ,xs (,ps ... -> ,rt))
             (define params^ (for/list ([x params] [T ps]) `[,x : ,T]))
-            (cons (Poly xs (Def name params^ rt info body))
+            (cons (Generic xs (Def name params^ rt info body))
                   (combine-decls-defs ds^))]
            [`(,ps ... -> ,rt)
             (define params^ (for/list ([x params] [T ps]) `[,x : ,T]))
@@ -166,14 +166,14 @@
     (define/override ((type-check-def env) d)
       (verbose 'type-check "poly/def" d)
       (match d
-        [(Poly ts (Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body))
+        [(Generic ts (Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body))
          (define ts-env (for/list ([t ts]) (cons t 'Type)))
          (for ([p ps]) ((check-well-formed ts-env) p))
          ((check-well-formed ts-env) rt)
          (define new-env (append ts-env (map cons xs ps) env))
          (define-values (body^ ty^) ((type-check-exp new-env) body))
          (check-type-equal? ty^ rt body)
-         (Poly ts (Def f p:t* rt info body^))]
+         (Generic ts (Def f p:t* rt info body^))]
         [else ((super type-check-def env) d)]))
 
     (define/override (type-check-program p)

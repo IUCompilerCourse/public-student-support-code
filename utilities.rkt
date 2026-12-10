@@ -102,7 +102,7 @@ Changelog:
          (contract-out [struct Cast ((expr exp?) (source type?) (target type?))])
          (struct-out Value)
          (contract-out [struct Decl ((name symbol?) (type type?))])
-         (struct-out Poly)
+         (struct-out Generic)
          (contract-out [struct Inst ((expr exp?)
                                      (type type?)
                                      (types type-list?))])
@@ -256,7 +256,7 @@ Changelog:
 (struct Decl (name type)
   #:transparent #:property prop:custom-print-quotable 'never)
 
-(struct Poly (name type)
+(struct Generic (type-params def)
   #:transparent #:property prop:custom-print-quotable 'never)
 
 (struct Inst (expr type types)

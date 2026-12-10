@@ -15,7 +15,7 @@
 
     (define/override (interp-def d)
       (match d
-        [(Poly ts d) (super interp-def d)]
+        [(Generic ts d) (super interp-def d)]
         [else (super interp-def d)]))
 
     ))
