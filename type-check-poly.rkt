@@ -146,6 +146,19 @@
           [(HasType e1 ty)
            ((check-well-formed env) ty)
            ((super type-check-exp env) e)]
+          ;; Operations on arrays become their vectorof forms, as in
+          ;; the cast-insert pass of Lgradual.
+          [(Prim (and op (or 'vector-ref 'vector-set! 'vector-length))
+                 (cons e1 es))
+           (define-values (e1^ t1) ((type-check-exp env) e1))
+           (match t1
+             [`(Vectorof ,_)
+              (define op^ (dict-ref '((vector-ref . vectorof-ref)
+                                      (vector-set! . vectorof-set!)
+                                      (vector-length . vectorof-length))
+                                    op))
+              ((type-check-exp env) (Prim op^ (cons e1^ es)))]
+             [else ((super type-check-exp env) e)])]
           [else ((super type-check-exp env) e)]))
       (verbose 'type-check "poly/exp end" e e^ ty)
       (values e^ ty))
