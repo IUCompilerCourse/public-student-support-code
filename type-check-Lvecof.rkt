@@ -55,7 +55,7 @@
                 [else
                  (error 'type-check
                         "expected constant index, not ~a" e2)])]
-             [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
+             [else ((super type-check-exp env) e)])]
           
           [(Prim 'vector-set! (list e1 e2 arg) )
            (define-values (e-vec t-vec) (recur e1))
@@ -78,7 +78,7 @@
                 [else
                  (error 'type-check
                         "expected constant index, not ~a" e2)])]
-             [else (error 'type-check "expect Vector, not ~a\nin ~v" t-vec e)])]
+             [else ((super type-check-exp env) e)])]
           
           [(Prim 'vector-length (list e))
            (define-values (e^ t) (recur e))
@@ -86,7 +86,7 @@
              [`(Vectorof ,elt-type)
               (values (Prim 'vector-length (list e^))  'Integer)]
 
-             [`(Vector ,ts ...)
+             [(or '_ `(Vector ,_ ...))
               (values (Prim 'vector-length (list e^))  'Integer)]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
           
@@ -97,6 +97,8 @@
            (match t1
              [`(Vectorof ,elt-type)
               (values (Prim 'vectorof-ref (list e1^ e2^)) elt-type)]
+             ;; a C variable that has no type yet (see type-check-Cif)
+             ['_ (values e '_)]
              [else
               (error 'type-check
                      "expected a vectorof in vectorof-ref, not ~a" t1)])]
@@ -110,13 +112,14 @@
              [`(Vectorof ,elt-type)
               (check-type-equal? elt-type t-arg e)
               (values (Prim 'vectorof-set! (list e-vec e2^ e-arg^))  'Void)]
+             ['_ (values e 'Void)]
              [else ((super type-check-exp env) e)])]
           
           [(Prim 'vectorof-length (list e1))
            (define-values (e1^ t1) (recur e1))
 	   (debug 'type-check-exp "vectorof-length type: " t1)
            (match t1
-             [`(Vectorof ,t)
+             [(or '_ `(Vectorof ,_))
               (values (Prim 'vectorof-length (list e1^))  'Integer)]
              [else
 	      ;; error here instead? -Jeremy

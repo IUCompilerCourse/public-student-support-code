@@ -18,19 +18,6 @@
         [else
          t1]))
 
-    (define/override (free-vars-exp e)
-      (define (recur e) (send this free-vars-exp e))
-      (match e
-        [(WhileLoop cnd body)
-         (set-union (recur cnd) (recur body))]
-        [(Begin es e)
-         (apply set-union (cons (recur e) (map recur es)))]
-        [(SetBang x rhs) (set-union (set x) (recur rhs))]
-        ;; C-level expressions
-        [(Void) (set)]
-	[else (super free-vars-exp e)]))
-    
-
     #;(define (update-type x t env)
       (debug 'update-type x t)
       (cond [(dict-has-key? env x)

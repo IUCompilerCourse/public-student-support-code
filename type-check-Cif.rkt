@@ -12,28 +12,9 @@
 (define type-check-Cif-class
   (class (type-check-if-mixin type-check-Cvar-class)
     (super-new)
-    (inherit type-check-exp type-equal? check-type-equal? combine-types)
+    (inherit type-equal? check-type-equal? combine-types)
 
-    ;; TODO: move some things from here to later type checkers
-    (define/public (free-vars-exp e)
-      (define (recur e) (send this free-vars-exp e))
-      (match e
-        [(Var x) (set x)]
-        [(Int n) (set)]
-        [(Bool b) (set)]
-        [(Let x e body)
-	 (set-union (recur e) (set-remove (recur body) x))]
-        [(If cnd thn els)
-         (set-union (recur cnd) (recur thn) (recur els))]
-	[(Prim op es)
-	 (apply set-union (cons (set) (map recur es)))]
-	[else (error 'free-vars-exp "unmatched ~a" e)]))
-    
     (field [type-changed #t])
-
-    (define/public (exp-ready? exp env)
-      (for/and ([x (free-vars-exp exp)])
-        (dict-has-key? env x)))
 
     (define/public (update-type x t env)
       (debug 'update-type x t)
@@ -59,29 +40,31 @@
          ((super type-check-atm env) e)]
         ))
     
+    ;; A variable that has no type yet, because the blocks that assign
+    ;; to it have not been checked yet or are dead code, has the bottom
+    ;; type _. type-check-blocks repeats until the types stop changing.
+    (define/override (type-check-exp env)
+      (lambda (e)
+        (match e
+          [(Var x) (values (Var x) (dict-ref env x '_))]
+          [else ((super type-check-exp env) e)])))
+
     (define/override (type-check-stmt env)
       (lambda (s)
         (debug 'type-check-stmt "Cwhile" s env)
         (match s
           [(Assign (Var x) e)
-           #:when (exp-ready? e env)
            (define-values (e^ t) ((type-check-exp env) e))
            (update-type x t env)]
-          [(Assign (Var x) e)
-           (debug 'type-check-stmt "RHS not ready" e)
-           (void)]
-          [(Prim 'read '()) (void)]
           [else (void)]
           )))
-    
+
     (define/override ((type-check-tail env block-env blocks) t)
       (debug 'type-check-tail "Cif" t)
       (match t
         [(Return e)
-         #:when (exp-ready? e env)
          (define-values (e^ t) ((type-check-exp env) e))
          t]
-        [(Return e) '_]      
         [(Seq s t)
          ((type-check-stmt env) s)
          ((type-check-tail env block-env blocks) t)]
@@ -90,11 +73,9 @@
                 (dict-ref block-env label)]
                [else '_])]
         [(IfStmt cnd tail1 tail2)
-         (cond [(exp-ready? cnd env)
-                (define-values (c Tc) ((type-check-exp env) cnd))
-                (unless (type-equal? Tc 'Boolean)
-                  (error "type error: condition should be Boolean, not" Tc))
-                ])
+         (define-values (c Tc) ((type-check-exp env) cnd))
+         (unless (type-equal? Tc 'Boolean)
+           (error "type error: condition should be Boolean, not" Tc))
          (define T1 ((type-check-tail env block-env blocks) tail1))
          (define T2 ((type-check-tail env block-env blocks) tail2))
          (unless (type-equal? T1 T2)
