@@ -30,7 +30,7 @@
            (define-values (e1^ t) (recur e1))
            (match t
              ;; after closure conversion
-             [`(Vector (,clos ,ts ... -> ,rt) ,ts2 ...)
+             [(or '_ `(Vector (,_ ,_ ... -> ,_) ,_ ...))
               (values (Prim 'procedure-arity (list e1^)) 'Integer)]
              [else (error 'type-check
                           "expected a function not ~a\nin ~v" t e)])]

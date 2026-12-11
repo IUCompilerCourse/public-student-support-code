@@ -296,7 +296,8 @@
          (match T1
            [`(Vector ,ts ...)
             (values (Prim 'inject-vector (list e1^)) `(PVector ,@ts))]
-           )]
+           ;; a C variable that has no type yet (see type-check-Cif)
+           ['_ (values e '_)])]
         [(Prim 'inject-proxy (list e1))
          (define-values (e1^ T1) (recur e1))
          (match T1
@@ -306,11 +307,11 @@
            [`(Vector (PVector ,ts0 ...)
                      (Vector (Vector (,clos ,ts1 -> ,ts2)) ...) ,ws)
             (values (Prim 'inject-proxy (list e1^)) `(PVector ,@ts2))]
-           )]
+           ['_ (values e '_)])]
         [(Prim 'proxy? (list e1))
          (define-values (e1^ T1) (recur e1))
          (match T1
-           [`(PVector ,ts ...)
+           [(or '_ `(PVector ,_ ...))
             (values (Prim 'proxy? (list e1^)) 'Boolean)]
            )]
         [(Prim 'project-vector (list e1))
@@ -318,11 +319,11 @@
          (match T1
            [`(PVector ,ts ...)
             (values (Prim 'project-vector (list e1^)) `(Vector ,@ts))]
-           )]
+           ['_ (values e '_)])]
         [(Prim 'proxy-vector-length (list e1))
          (define-values (e1^ T1) (recur e1))
          (match T1
-           [`(PVector ,ts ...)
+           [(or '_ `(PVector ,_ ...))
             (values (Prim 'proxy-vector-length (list e1^)) 'Integer)])]
         [(Prim 'proxy-vector-ref (list e1 e2))
          (define-values (e1^ T1) (recur e1))
@@ -332,7 +333,8 @@
             (unless (and (0 . <= . i) (i . < . (length ts)))
               (error 'type-check "invalid index ~a in ~a" i e))
             (values (Prim 'proxy-vector-ref (list e1^ e2^))
-                    (list-ref ts i))])]
+                    (list-ref ts i))]
+           [(list '_ _) (values e '_)])]
         [(Prim 'proxy-vector-set! (list e1 e2 e3))
          (define-values (e1^ T1) (recur e1))
          (define-values (e2^ T2) (recur e2))
@@ -343,7 +345,8 @@
               (error 'type-check "invalid index ~a in ~a" i e))
             (check-type-equal? (list-ref ts i) T3 e)
             (values (Prim 'proxy-vector-set! (list e1^ e2^ e3^))
-                    'Void)])]
+                    'Void)]
+           [(list '_ _) (values e 'Void)])]
         [else ((super type-check-exp env) e)]))
     
     ))

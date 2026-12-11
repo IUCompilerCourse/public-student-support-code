@@ -58,6 +58,8 @@
                 [else
                  (error 'type-check
                         "expected constant index, not ~a" e2)])]
+             ;; a C variable that has no type yet (see type-check-Cif)
+             ['_ (values e '_)]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
           [(Prim 'vector-set! (list e1 e2 arg) )
            (define-values (e-vec t-vec) (recur e1))
@@ -74,11 +76,12 @@
                 [else
                  (error 'type-check
                         "expected constant index, not ~a" e2)])]
+             ['_ (values e 'Void)]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t-vec e)])]
           [(Prim 'vector-length (list e))
            (define-values (e^ t) (recur e))
            (match t
-             [`(Vector ,ts ...)
+             [(or '_ `(Vector ,_ ...))
               (values (Prim 'vector-length (list e^))  'Integer)]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
           [(Prim 'eq? (list arg1 arg2))

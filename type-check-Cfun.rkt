@@ -10,35 +10,20 @@
 (define type-check-Cfun-class
   (class (type-check-fun-mixin type-check-Cvecof-class)
     (super-new)
-    (inherit type-equal? type-check-apply type-check-blocks fun-def-type
-             exp-ready?)
-    
-    (define/override (free-vars-exp e)
-      (define (recur e) (send this free-vars-exp e))
-      (match e
-        [(FunRef f n) (set)]
-	[(Apply e es)
-	 (apply set-union (cons (recur e) (map recur es)))]
-        [(Call f arg*) (apply set-union (cons (recur f) (map recur arg*)))]
-        [else (super free-vars-exp e)]))
-    
+    (inherit type-equal? type-check-apply type-check-blocks fun-def-type)
+
     (define/override ((type-check-tail env block-env G) t)
       (debug 'type-check-tail "Cfun" t)
       (match t
         [(TailCall f arg*)
-         #:when (and (exp-ready? f env)
-                     (for/and ([arg arg*]) (exp-ready? arg env)))
          (define-values (f^ arg*^ rt) (type-check-apply env f arg*))
          rt]
-        [(TailCall f arg*) '_]
         [else ((super type-check-tail env block-env G) t)]
         ))
 
     (define/override ((type-check-stmt env) s)
       (match s
         [(Call e es)
-         #:when (and (exp-ready? e env)
-                     (for/and ([arg es]) (exp-ready? arg env)))
          (define-values (e^ es^ rt) (type-check-apply env e es))
          (void)]
         [else ((super type-check-stmt env) s)]))

@@ -34,6 +34,8 @@
          (for ([arg-ty ty*] [param-ty ty^*])
            (check-type-equal? arg-ty param-ty (Apply e es)))
          (values e^ e* rt)]
+        ;; a C variable that has no type yet (see type-check-Cif)
+        ['_ (values e^ e* '_)]
         [else (error 'type-check "expected a function, not ~a" ty)]))
 
     (define/public (fun-def-type d)
