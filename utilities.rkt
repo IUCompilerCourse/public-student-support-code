@@ -1102,8 +1102,11 @@ Changelog:
                 (let ([recur (make-recur port mode)])
                   (match ast
                     [(UncheckedCast expr type)
+                     (write-string "(unchecked-cast " port)
                      (recur expr port)
-                     ]))]
+                     (write-string " " port)
+                     (write-type type port)
+                     (write-string ")" port)]))]
                [(eq? (AST-output-syntax) 'abstract-syntax)
                 (csp ast port mode)]
                ))))])
