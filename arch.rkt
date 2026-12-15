@@ -39,7 +39,8 @@
 
 ;; x86-64 with the System V calling convention. Instruction selection
 ;; uses r10 and r11 as scratch registers, so the return register rax is
-;; allocatable. A tail call jumps through r10.
+;; allocatable. A tail call jumps through r10. As on RISC-V and ARM, the
+;; allocation order is: return register, argument registers, callee-saved.
 (define x86
   (arch '(rax rcx rdx rsi rdi r8 r9 r10 r11)
         '(rsp rbp rbx r12 r13 r14 r15)
@@ -49,7 +50,7 @@
         'r10
         'rbp
         'r15
-        '(rcx rdx rsi rdi r8 r9 rax rbx r12 r13 r14)
+        '(rax rdi rsi rdx rcx r8 r9 rbx r12 r13 r14)
         '(rsi rdi rbx)
         ;; a sign-extended 32-bit immediate
         (lambda (n) (and (<= (- (expt 2 31)) n) (< n (expt 2 31))))))
