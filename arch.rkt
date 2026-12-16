@@ -51,7 +51,7 @@
         'rbp
         'r15
         '(rax rdi rsi rdx rcx r8 r9 rbx r12 r13 r14)
-        '(rsi rdi rbx)
+        '(rax rdi rbx)
         ;; a sign-extended 32-bit immediate
         (lambda (n) (and (<= (- (expt 2 31)) n) (< n (expt 2 31))))))
 

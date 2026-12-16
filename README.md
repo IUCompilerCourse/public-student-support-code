@@ -114,8 +114,8 @@ architecture. For example, the argument registers and the registers
 for allocation, in order of preference:
 ```
 (arch-arg-registers (current-arch))        ; '(rdi rsi rdx rcx r8 r9) on x86
-(arch-registers-for-alloc (current-arch))  ; '(rcx rdx ...) on x86
-(arch-register->color (current-arch) 'rcx) ; 0
+(arch-registers-for-alloc (current-arch))  ; '(rax rdi ...) on x86
+(arch-register->color (current-arch) 'rax) ; 0
 ```
 `(use-minimal-set-of-registers! #t)` makes the register allocator use
 a small set of registers, so that small programs spill.
