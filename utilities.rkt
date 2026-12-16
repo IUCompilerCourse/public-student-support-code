@@ -2571,7 +2571,8 @@ Changelog:
    `((ah . rax) (al . rax)
      (bh . rbx) (bl . rbx)
      (ch . rcx) (cl . rcx)
-     (dh . rdx) (dl . rdx))))
+     (dh . rdx) (dl . rdx)
+     (r10b . r10))))
 
 (define (byte-reg->full-reg x)
   (let ([r? (hash-ref byte-register-table x #f)])

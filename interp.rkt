@@ -453,6 +453,7 @@
 	   ['bl 'rbx]
 	   ['cl 'rcx]
 	   ['dl 'rdx]
+	   ['r10b 'r10]
 	   )))
 
     (define/override (get-name ast)
